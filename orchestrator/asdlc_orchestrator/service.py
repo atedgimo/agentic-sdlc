@@ -45,7 +45,9 @@ def _tool_line(e: dict[str, Any]) -> str:
     """`write_file sample-project/calc.py` / `run_pytest sample-project — 2 failed, 3 passed` style."""
     args = e.get("args") or {}
     name = e.get("name", "tool")
-    target = args.get("path") or args.get("message") or ""
+    target = str(args.get("path") or args.get("message") or "")
+    if len(target) > 80:
+        target = target[:77] + "…"
     resp = e.get("response")
     tail = ""
     if name == "run_pytest" and isinstance(resp, dict) and resp.get("summary"):
@@ -80,6 +82,7 @@ class Orchestrator:
         self._sleep = sleep
         self.hub = EventHub()
         self.live_status = live_status
+        self._last_status: dict[str, str] = {}
 
     # ---- commands -------------------------------------------------------------
     async def create(self, spec: TaskSpec) -> Task:
@@ -159,6 +162,9 @@ class Orchestrator:
 
     # ---- live status -----------------------------------------------------------------
     def _status(self, task: Task, text: str) -> None:
+        if self._last_status.get(task.id) == text:  # e.g. a tool echo that adds nothing to the call line
+            return
+        self._last_status[task.id] = text
         self.hub.publish({"type": "status", "task_id": task.id, "text": text})
 
     @staticmethod

@@ -112,6 +112,17 @@ def test_tool_line():
     assert _tool_line({"name": "write_file", "args": {"path": "sample-project/calc.py"}}) == "write_file sample-project/calc.py"
     assert _tool_line({"name": "run_pytest", "args": {"path": "p"}, "response": {"summary": "2 failed, 3 passed"}}) == "run_pytest p — 2 failed, 3 passed"
     assert _tool_line({"name": "git_commit", "args": {"message": "fix"}, "response": {"commit": "abc"}}) == "git_commit fix → abc"
+    assert _tool_line({"name": "git_commit", "args": {"message": "m" * 100}}) == "git_commit " + "m" * 77 + "…"
+
+
+def test_status_lines_are_not_repeated():
+    from asdlc_orchestrator.models import Task, TaskSpec as _Spec
+    orch = Orchestrator(MemoryRepository(), make_pipeline(approval=False), client_factory=lambda url: None)
+    task = Task(spec=_Spec(goal="g"))
+    orch._status(task, "coder · git_commit sample-project")
+    orch._status(task, "coder · git_commit sample-project")  # the echo carried nothing new
+    orch._status(task, "coder · git_commit sample-project → abc1234")
+    assert [e["text"] for e in orch.hub.replay(0)] == ["coder · git_commit sample-project", "coder · git_commit sample-project → abc1234"]
 
 
 class LiveFakeClient:
