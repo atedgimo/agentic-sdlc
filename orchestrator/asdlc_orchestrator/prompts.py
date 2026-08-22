@@ -105,6 +105,27 @@ def implement_text(task: Task, step: PipelineStep, feedback: str | None) -> str:
             + _feedback(feedback, "verification"))
 
 
+def coder_changes(task: Task, step: PipelineStep) -> tuple[list[str] | None, list[str]]:
+    """What the Coder wrote for the work item being verified (all its implement attempts), relative to the project,
+    plus its commits. None = not recorded (attempts persisted before the orchestrator tracked writes)."""
+    target = step.on_fail or "implement"
+    prefix = f"{task.spec.project}/"
+    writes: set[str] = set()
+    commits: list[str] = []
+    known = False
+    for a in task.attempts:
+        if a.step != target or a.work_item != task.cursor.work_item:
+            continue
+        summary = a.summary or {}
+        if "writes" in summary:
+            known = True
+            writes.update(w[len(prefix):] if w.startswith(prefix) else w for w in summary.get("writes") or [])
+        elif "write_file" not in (summary.get("tools") or []):
+            known = True  # an older record, but it shows no write_file at all
+        commits.extend(summary.get("commits") or [])
+    return (sorted(writes) if known else None), commits
+
+
 def verify_text(task: Task, step: PipelineStep, feedback: str | None = None) -> str:
     item = task.work_item()
     criteria = item.get("acceptance_criteria") if item else None
@@ -114,12 +135,23 @@ def verify_text(task: Task, step: PipelineStep, feedback: str | None = None) -> 
              f"Allowed files for that work item: {', '.join(item.get('files_allowed') or [])}\n"
              + (f"Feature-level acceptance criteria:\n{_bullets(spec_ac)}\n" if spec_ac else "")
              if item else f"Acceptance criteria: {task.spec.goal}\n")
+    writes, commits = coder_changes(task, step)
+    if writes is None:
+        changed = "not recorded for this attempt — judge the acceptance criteria only, not scope"
+    elif writes:
+        changed = "files written: " + ", ".join(writes) + (f"; commits: {', '.join(commits)}" if commits else "")
+    else:
+        changed = "none — the Coder changed no file (it judged the work already done)" + (f"; commits: {', '.join(commits)}" if commits else "")
     return (f"Project directory: {task.spec.project}\n"
             "You are verifying work done by another agent. Do not modify anything.\n"
             f"{scope}"
+            f"Changes made by the Coder for this work item (tool evidence recorded by the orchestrator — authoritative): {changed}\n"
+            "Scope rule: judge scope ONLY on that change list against the allowed files. Files that already exist in the "
+            "project come from earlier features; they are not changes and never a scope violation. Never infer changes "
+            "from list_files.\n"
             "Procedure: 1) list_files on the project and read_file the relevant source and test files; "
-            "2) run_pytest on the project directory; 3) judge whether the acceptance criteria are met and nothing "
-            "outside the allowed scope was changed.\n"
+            "2) run_pytest on the project directory; 3) judge whether the acceptance criteria are met and whether the "
+            "files the Coder wrote are within the allowed scope.\n"
             f"Finish with exactly one JSON object as the last thing in your answer: {VERDICT_SCHEMA}")
 
 

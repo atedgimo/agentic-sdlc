@@ -19,7 +19,7 @@ export interface Attempt {
   state: TaskState
   input_context: string | null
   retries: number
-  summary: { llm_turns?: number; tool_calls?: number; tools?: string[]; usage?: { input: number; output: number; total: number } }
+  summary: { llm_turns?: number; tool_calls?: number; tools?: string[]; usage?: { input: number; output: number; total: number }; writes?: string[]; commits?: string[] }
   report: string | null
   verdict: { verdict?: string; summary?: string; failures?: string[]; feedback_for_coder?: string } | null
   artifact: Record<string, unknown> | null
