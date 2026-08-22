@@ -228,11 +228,25 @@ orch-build: ## Build the orchestrator image (hand-written Dockerfile, linux/arm6
 orch-load: ## Load the orchestrator image into the k3s node
 	@IMAGE=$(ORCH_IMAGE) $(SCRIPTS)/image-load.sh
 
-orch-deploy: ## Secret langfuse-keys + kubectl apply -k orchestrator (ns asdlc); waits for the pod; shows /healthz
+orch-lint: ## helm lint + offline render of orchestrator/chart (no cluster changes)
+	@helm lint orchestrator/chart
+	@$(HELM) template orchestrator orchestrator/chart -n $(ORCH_NS) >/dev/null && echo "chart renders"
+
+orch-template: ## Render the orchestrator chart to stdout (what `orch-deploy` would apply)
+	@$(HELM) template orchestrator orchestrator/chart -n $(ORCH_NS)
+
+orch-deploy: ## Secret langfuse-keys + helm upgrade --install orchestrator/chart (ns asdlc, --wait ≤3 min) + /healthz
 	@$(SCRIPTS)/langfuse-keys-secret.sh
-	@$(KUBECTL) apply -k orchestrator
-	@$(KUBECTL) -n $(ORCH_NS) rollout status deploy/orchestrator --timeout=180s
+	@$(HELM) upgrade --install orchestrator orchestrator/chart -n $(ORCH_NS) --create-namespace \
+	   --set image.repository=$(word 1,$(subst :, ,$(ORCH_IMAGE))) --set image.tag=$(word 2,$(subst :, ,$(ORCH_IMAGE))) \
+	   --wait --timeout 3m
 	@echo; curl -s -m 10 "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/healthz"; echo
+
+orch-uninstall: ## helm uninstall the orchestrator (the state PVC is kept: helm.sh/resource-policy keep)
+	@$(HELM) -n $(ORCH_NS) uninstall orchestrator
+
+orch-ui: ## Print the built-in UI address (NodePort 30084)
+	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/   (API docs: /docs)"
 
 orch-redeploy: orch-build orch-load ## Rebuild, reload and restart the orchestrator
 	@$(KUBECTL) -n $(ORCH_NS) rollout restart deploy/orchestrator
@@ -250,7 +264,7 @@ orch-url: ## Print the orchestrator API address (NodePort 30084)
 orch-task: ## Submit one task to the orchestrator and follow it (GOAL="..." PROJECT=… AGENT=…)
 	@GOAL="$(GOAL)" PROJECT="$(PROJECT)" AGENT="$(AGENT)" $(SCRIPTS)/orch-task.sh
 
-orch-up: orch-test orch-build orch-load orch-deploy workspace-reset orch-task ## Everything for step 4, in order
+orch-up: orch-test orch-lint orch-build orch-load orch-deploy workspace-reset orch-task ## Everything for step 4, in order
 
 ##@ Lifecycle
 
@@ -270,4 +284,4 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-manifest toolserver-deploy \
         toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up \
         langfuse-install langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up \
-        orch-test orch-build orch-load orch-deploy orch-redeploy orch-status orch-logs orch-url orch-task orch-up
+        orch-test orch-lint orch-template orch-build orch-load orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task orch-up

@@ -1,0 +1,9 @@
+ASDLC orchestrator {{ .Chart.AppVersion }} deployed as release "{{ .Release.Name }}" in namespace {{ .Release.Namespace }}.
+
+  UI / API   : http://<vm-ip>:{{ if .Values.nodePort.enabled }}{{ .Values.nodePort.port }}{{ else }}<port-forward svc/{{ include "orchestrator.fullname" . }} 8080>{{ end }}/   (API docs at /docs)
+  Submit     : make orch-task GOAL="..."
+  State      : PVC {{ include "orchestrator.fullname" . }}-state{{ if .Values.state.keepOnUninstall }} (kept on uninstall){{ end }}
+  Graph      : ConfigMap {{ include "orchestrator.fullname" . }}-pipeline (values.graph)
+  Langfuse   : keys from Secret {{ .Values.langfuse.secretName }} (optional) → {{ .Values.langfuse.baseUrl }}
+
+  kubectl -n {{ .Release.Namespace }} get pods,svc,pvc

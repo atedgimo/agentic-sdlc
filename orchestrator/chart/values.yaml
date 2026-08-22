@@ -1,0 +1,46 @@
+# Default values for the ASDLC orchestrator chart (local k3s dev setup).
+#   helm upgrade --install orchestrator orchestrator/chart -n asdlc --create-namespace   (make orch-deploy)
+
+image:
+  repository: asdlc/orchestrator
+  tag: dev
+  pullPolicy: Never          # the image is loaded into the node (make orch-load); no registry yet
+
+replicaCount: 1              # single in-process task runner; the state PVC is ReadWriteOnce
+
+service:
+  port: 8080
+
+nodePort:
+  enabled: true              # host access from the Mac: http://<vm-ip>:30084
+  port: 30084
+
+state:
+  size: 1Gi
+  storageClass: ""           # "" = cluster default (local-path)
+  keepOnUninstall: true      # helm.sh/resource-policy: keep → `helm uninstall` leaves the tasks in place
+
+langfuse:
+  secretName: langfuse-keys  # created by infra/scripts/langfuse-keys-secret.sh; all keys optional
+  baseUrl: http://langfuse-web.langfuse.svc.cluster.local:3000
+
+coderModel: gemini-3.5-flash-lite
+otelServiceName: orchestrator
+logLevel: info
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 512Mi }
+
+# Extra environment variables (list of EnvVar), e.g. CODER_A2A_URL overrides.
+extraEnv: []
+
+# The declared relationship graph, rendered into the ConfigMap as /config/pipeline.yaml.
+# Must stay identical to orchestrator/config/pipeline.yaml (the local-run default) — a unit test checks it.
+graph:
+  agents:
+    coder:
+      a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/coder/
+  pipeline:
+    - step: implement
+      agent: coder

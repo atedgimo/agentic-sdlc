@@ -18,6 +18,8 @@ POST /tasks {goal, project, agent} ─► queued ─► running ─► completed
 | `GET` | `/tasks` | newest first |
 | `GET` | `/agents` | the declared graph + live agent cards |
 | `GET` | `/healthz` | `{status, version, tasks, state_path, tracing}` |
+| `GET` | `/` | **built-in UI**: submit a goal, live task list, attempts/report/trace link (`static/index.html`, plain JS over this API) |
+| `GET` | `/docs` | OpenAPI / Swagger UI |
 
 ## Layout
 
@@ -30,8 +32,8 @@ asdlc_orchestrator/
   registry.py   pipeline.yaml loader (+ <AGENT>_A2A_URL env overrides)
   service.py    Orchestrator: create(), run_task() — the state machine
   app.py        FastAPI routes; __main__.py runs uvicorn on :8080
-config/pipeline.yaml   the declared relationship graph (ConfigMap in-cluster)
-k8s/ + kustomization.yaml   namespace asdlc, PVC, Deployment, Service, NodePort 30084
+config/pipeline.yaml   the declared relationship graph for local runs (in-cluster: chart values.graph → ConfigMap)
+chart/          Helm chart: Deployment, Service (+ NodePort 30084), PVC (kept on uninstall), ConfigMap from values.graph
 tests/          offline: real A2A fixture + FakeA2A; `uv run pytest`
 ```
 
@@ -39,7 +41,9 @@ tests/          offline: real A2A fixture + FakeA2A; `uv run pytest`
 
 ```
 make orch-test                       # offline tests
-make orch-build orch-load orch-deploy  # image → node → kubectl apply -k orchestrator
+make orch-build orch-load orch-deploy  # image → node → helm upgrade --install orchestrator/chart -n asdlc
+make orch-lint / orch-template         # lint + render the chart offline
+make orch-ui                           # http://<vm-ip>:30084/  (API docs at /docs)
 make orch-task GOAL="..."            # POST + poll, prints report + trace URL
 make orch-logs / orch-status / orch-url
 

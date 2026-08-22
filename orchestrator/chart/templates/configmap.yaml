@@ -1,0 +1,10 @@
+# The declared relationship graph (values.graph) mounted at /config/pipeline.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orchestrator.fullname" . }}-pipeline
+  labels:
+    {{- include "orchestrator.labels" . | nindent 4 }}
+data:
+  pipeline.yaml: |
+    {{- toYaml .Values.graph | nindent 4 }}

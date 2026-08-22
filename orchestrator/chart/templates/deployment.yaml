@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orchestrator.fullname" . }}
+  labels:
+    {{- include "orchestrator.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy: { type: Recreate }          # the state PVC is ReadWriteOnce
+  selector:
+    matchLabels:
+      {{- include "orchestrator.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "orchestrator.selectorLabels" . | nindent 8 }}
+      annotations:
+        # a changed graph (ConfigMap) rolls the pod so the new pipeline is loaded
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: orchestrator
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: STATE_PATH,        value: /state/tasks.json }
+            - { name: PIPELINE_PATH,     value: /config/pipeline.yaml }
+            - { name: CODER_MODEL,       value: {{ .Values.coderModel | quote }} }
+            - { name: OTEL_SERVICE_NAME, value: {{ .Values.otelServiceName | quote }} }
+            - { name: LOG_LEVEL,         value: {{ .Values.logLevel | quote }} }
+            - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }
+            {{- range $k := list "LANGFUSE_PUBLIC_URL" "LANGFUSE_PUBLIC_KEY" "LANGFUSE_SECRET_KEY" }}
+            - name: {{ $k }}
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.langfuse.secretName | quote }}, key: {{ $k }}, optional: true }
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - { name: state,  mountPath: /state }
+            - { name: config, mountPath: /config, readOnly: true }
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ include "orchestrator.fullname" . }}-state
+        - name: config
+          configMap:
+            name: {{ include "orchestrator.fullname" . }}-pipeline
