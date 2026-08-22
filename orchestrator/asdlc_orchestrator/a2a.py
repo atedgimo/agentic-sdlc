@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 import uuid
 from typing import Any, Awaitable, Callable
@@ -21,8 +22,9 @@ from typing import Any, Awaitable, Callable
 import httpx
 
 AGENT_CARD_PATH = ".well-known/agent-card.json"
-TERMINAL_STATES = {"completed", "failed", "canceled", "cancelled", "rejected"}
 Progress = Callable[[dict[str, Any]], Awaitable[None]]
+STREAM_TOOL_ECHO = {"run_pytest", "git_commit"}  # tools whose *result* is worth a second status line
+log = logging.getLogger(__name__)
 
 
 class A2AError(RuntimeError):
@@ -44,6 +46,51 @@ def _message_send_payload(text: str, blocking: bool) -> dict[str, Any]:
             "configuration": {"blocking": blocking},
         },
     }
+
+
+def _message_stream_payload(text: str) -> dict[str, Any]:
+    return {
+        "jsonrpc": "2.0",
+        "id": str(uuid.uuid4()),
+        "method": "message/stream",
+        "params": {"message": {"role": "user", "kind": "message", "messageId": str(uuid.uuid4()), "parts": [{"kind": "text", "text": text}]}},
+    }
+
+
+def _message_of(event: dict[str, Any]) -> dict[str, Any] | None:
+    """The Message carried by a stream event (status-update → status.message; a bare message → itself)."""
+    if event.get("kind") == "status-update":
+        return (event.get("status") or {}).get("message")
+    if event.get("kind") == "message":
+        return event
+    return None
+
+
+def _tool_updates(msg: dict[str, Any], pending: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Tool events from one streamed agent message: every function_call as it appears (response still None) and,
+    for tools whose result matters on a status line, the function_response once it arrives."""
+    out: list[dict[str, Any]] = []
+    for p in msg.get("parts", []):
+        ktype = (p.get("metadata") or {}).get("kagent_type")
+        if p.get("kind") != "data" or ktype not in ("function_call", "function_response"):
+            continue
+        d = p.get("data") or {}
+        if ktype == "function_call":
+            ev = {"type": "tool", "id": d.get("id"), "name": d.get("name"), "args": d.get("args", {}), "response": None}
+            pending[d.get("id") or f"{d.get('name')}#{len(pending)}"] = ev
+            out.append(ev)
+        else:
+            ev = pending.pop(d["id"]) if d.get("id") in pending else None
+            if ev is None:
+                for k, v in list(pending.items()):
+                    if v["name"] == d.get("name"):
+                        ev = pending.pop(k)
+                        break
+            if ev is not None:
+                ev["response"] = normalize_tool_response(d.get("response"))
+                if ev["name"] in STREAM_TOOL_ECHO:
+                    out.append(ev)
+    return out
 
 
 def _unwrap(body: Any) -> dict[str, Any]:
@@ -78,33 +125,58 @@ class A2AClient:
             r.raise_for_status()
             return _unwrap(r.json())
 
-    async def send_task_live(self, text: str, on_progress: Progress | None = None, poll_interval: float = 2.0,
-                             timeout: float = 900.0) -> dict[str, Any]:
-        """message/send without blocking, then tasks/get every `poll_interval` s; every tool call that appears
-        in the growing history is handed to `on_progress` (live status). Returns the final Task."""
+    async def send_task_live(self, text: str, on_progress: Progress | None = None, timeout: float = 900.0) -> dict[str, Any]:
+        """A2A `message/stream`: the agent's status updates arrive as they happen (each tool call → `on_progress`) and
+        the stream ends when the run ends — whatever the task's state (kagent leaves a task `working` when the agent
+        finishes without a final text, so never wait for a terminal state). The full Task is then read with `tasks/get`.
+        Trouble before a task exists propagates (the caller falls back to the blocking send); later trouble re-attaches
+        with `tasks/resubscribe` and, as a last resort, returns whatever `tasks/get` holds."""
+        seen: dict[str, Any] = {"task_id": None}
+        pending: dict[str, dict[str, Any]] = {}
+        deadline = time.monotonic() + timeout
         async with self._session(timeout=self.timeout) as s:
-            r = await s.post(self.base_url, json=_message_send_payload(text, blocking=False))
+            try:
+                await asyncio.wait_for(self._consume_stream(s, _message_stream_payload(text), seen, pending, on_progress), timeout)
+            except Exception as exc:
+                if not seen["task_id"]:
+                    raise A2AError(f"message/stream failed before a task was created: {exc}") from exc
+                log.warning("A2A stream for task %s broke (%s) — re-attaching", seen["task_id"], exc)
+                for _ in range(2):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    try:
+                        payload = {"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "tasks/resubscribe", "params": {"id": seen["task_id"]}}
+                        await asyncio.wait_for(self._consume_stream(s, payload, seen, pending, on_progress), remaining)
+                        break
+                    except Exception as exc2:
+                        log.warning("tasks/resubscribe for %s failed (%s)", seen["task_id"], exc2)
+                        await asyncio.sleep(2)
+            r = await s.post(self.base_url, json={"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "tasks/get", "params": {"id": seen["task_id"]}})
             r.raise_for_status()
-            result = _unwrap(r.json())
-            task_id = result.get("id")
-            seen = 0
-            deadline = time.monotonic() + timeout
-            while True:
-                events = history_to_events(result)
-                tools = [e for e in events if e["type"] == "tool"]
-                for e in tools[seen:]:
-                    if on_progress:
-                        await on_progress(e)
-                seen = len(tools)
-                state = (result.get("status") or {}).get("state")
-                if state in TERMINAL_STATES or not task_id:
-                    return result
-                if time.monotonic() > deadline:
-                    raise A2AError(f"agent task {task_id} still {state!r} after {timeout:.0f}s")
-                await asyncio.sleep(poll_interval)
-                r = await s.post(self.base_url, json={"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "tasks/get", "params": {"id": task_id}})
-                r.raise_for_status()
-                result = _unwrap(r.json())
+            return _unwrap(r.json())
+
+    async def _consume_stream(self, s: httpx.AsyncClient, payload: dict[str, Any], seen: dict[str, Any],
+                              pending: dict[str, dict[str, Any]], on_progress: Progress | None) -> None:
+        async with s.stream("POST", self.base_url, json=payload, headers={"accept": "text/event-stream"}) as r:
+            r.raise_for_status()
+            ctype = r.headers.get("content-type", "")
+            if "text/event-stream" not in ctype:
+                raise A2AError(f"streaming not supported here (content-type {ctype!r})")
+            async for line in r.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                body = json.loads(line[5:].strip() or "{}")
+                if "error" in body:
+                    raise A2AError(f"A2A error: {body['error']}")
+                ev = body.get("result") or {}
+                seen["task_id"] = seen["task_id"] or (ev.get("id") if ev.get("kind") == "task" else ev.get("taskId"))
+                msg = _message_of(ev)
+                if msg and msg.get("role") == "agent" and on_progress:
+                    for tool_ev in _tool_updates(msg, pending):
+                        await on_progress(tool_ev)
+                if ev.get("kind") == "status-update" and ev.get("final") is True:
+                    return
 
     def _session(self, timeout: float):
         if self._client is not None:
