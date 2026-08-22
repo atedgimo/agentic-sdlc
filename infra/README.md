@@ -1,4 +1,4 @@
-# ASDLC infrastructure — steps 1–5
+# ASDLC infrastructure — steps 1–6
 
 Local Kubernetes for the agentic-SDLC project: a Multipass VM running **k3s + Cilium**, with
 **kagent** installed via Helm, one `ModelConfig` and one smoke-test `Agent`.
@@ -41,6 +41,8 @@ make up                       # step 1: ≈ 5–10 min on first run (image pulls
 make coder-up                 # step 2: ToolServer (kmcp) + Coder agent + one coding task
 make langfuse-up              # step 3: self-hosted Langfuse + OTel wiring + one traced task
 make orch-up                  # steps 4–5: orchestrator + Postgres + Testing agent + one task through the loop
+make vertex-setup CONFIRM=yes vertex-secret vertex-probe agents-apply   # step 6: Vertex + all agents
+make feature FILE=requests/add-power-and-sqrt.md                        # step 6: a feature through 5 agents with approvals
 ```
 
 `make up` runs, in order — each target is idempotent and can be run alone:
@@ -357,6 +359,61 @@ $ make loop-demo            # impossible goal, MAX_LOOPS=1
 `kubectl -n asdlc get pods` → `orchestrator-postgres-0` Running; `/healthz` → `repository: postgres`; the six step-4 tasks
 were imported; a pod restart keeps all eight tasks. One Langfuse trace per task holds both agents' observations
 (14 generations with usage for the happy path).
+
+## Step 6 — the full pipeline: PDM → Architect → Tech Lead → Coder ↔ Testing, with human approvals
+
+```
+requests/*.md ─make feature─┐   UI form ─┐   POST /features ─┐
+                            └────────────► FeatureRequest ─► task (pipeline "feature")
+spec(pdm) ⏸ → design(architect) ⏸ → plan(techlead) ⏸ → for each plan task: implement(coder) ⏸ → verify(testing) ⏸ → completed
+   gates: spec_schema · adr_schema · plan_schema · coder_scope (files_allowed) · testing_verdict      ⏸ = awaiting_approval
+   a failed gate loops back with feedback (per-step max_loops) → escalated;  approve | request changes (comment → re-run) | cancel | retry
+```
+
+- **Requirements inlet**: a FeatureRequest (title, markdown description, constraints, out-of-scope, acceptance hints, project)
+  from a file under [`../requests/`](../requests/README.md) (`make feature FILE=…`), the UI form, or `POST /features`.
+  The PDM gets it verbatim and saves a copy to `docs/requests/<task-id>.md` in the workspace.
+- **Contracts** ([`schemas.py`](../orchestrator/asdlc_orchestrator/schemas.py)): `Spec` (user stories + given/when/then criteria),
+  `ADR` (≥2 options, decision, interfaces, risks), `Plan` (1–3 work items with `files_allowed` + checkable criteria). The JSON
+  schema is injected into each prompt; the gate validates what the agent **wrote to the workspace** (`write_file` content is
+  the artifact — evidence and document are the same thing), falling back to JSON echoed in the answer; validation errors are
+  fed back for the re-run. Downstream agents get bounded digests (spec → Architect, spec+ADR → Tech Lead, one work item +
+  ADR interfaces → Coder, the item's criteria → Testing) and can `read_file` the full documents.
+- **HITL** ([`service.py`](../orchestrator/asdlc_orchestrator/service.py)): the engine runs **one attempt per `advance()`**, persists
+  the cursor (pipeline, step, work item) and stops in `awaiting_approval` after every step marked `approval: true`. Decisions via
+  `POST /tasks/{id}/decision`: `approve`, `changes` (comment → the same step re-runs, not counted as a loop), `cancel`, and
+  `retry` for escalated tasks. A restart re-schedules running tasks at the cursor; paused tasks are untouched.
+- **Models**: Gemini on **Vertex AI** (ModelConfig `gemini-vertex`, project `asdlc-260822-bf60`, `us-central1`), paid by the
+  GCP trial credit (the Developer API is excluded from it). `make vertex-setup CONFIRM=yes` prints and runs each gcloud change;
+  `make vertex-secret` renders the ModelConfig; `make vertex-probe` proves it with the `hello` agent.
+
+| Target | What it does |
+|---|---|
+| `vertex-setup` / `vertex-secret` / `vertex-probe` | GCP project, billing, API, service account, key → Secret + ModelConfig → 5-call probe |
+| `agents-apply` | all six agent CRDs (hello, coder, testing, pdm, architect, techlead) |
+| `feature FILE=…` (`AUTO=1`) / `feature-demo` | submit a request and follow it to its first stop |
+| `pending` · `approve ID=` · `changes ID= COMMENT=` · `retry ID= COMMENT=` · `cancel ID=` | the human side, from the terminal (or the UI at :30084) |
+
+Things learned:
+- Vertex in `us-central1` serves `gemini-2.5-flash(-lite)` but **not** the 3.x-lite models (404 "publisher model not found");
+  API enablement on a brand-new project flaps for a minute or two (200/404 alternating).
+- `gemini-2.5-flash-lite` fails with *"Malformed function call"* when a tool argument carries a large JSON document (the PDM's
+  `write_file` of the spec) → document agents need `gemini-2.5-flash`; the artifact gate now reads the written file so the
+  agents no longer have to echo the whole JSON twice.
+- New IAM bindings need ~1 min before Vertex stops answering 403.
+- Paths are relative to the *workspace* in the ToolServer but the prompts say "relative to the project directory": the agents
+  wrote `docs/…` at the workspace root (gates accept both; downstream agents find them). Tighten in step 7.
+- zsh: `"$m:generateContent"` parses `:g` as a modifier and mangles URLs — write `${m}:…`.
+
+### Step-6 baseline (2026-08-22)
+
+`make feature FILE=requests/add-power-and-sqrt.md` → task `9089ce873af4`, **completed** after 13 attempts and 10 decisions:
+spec (3 × malformed tool calls on flash-lite → escalated → `retry` on 2.5-flash ✔) → design ✔ → *request changes* → design ✔ →
+plan ✔ (2 work items) → implement[0] ✔ → verify[0] **✘** (Testing caught `sqrt` implemented out of scope) → implement[0] ✔
+(removed it) → verify[0] ✔ → implement[1] ✔ → verify[1] ✔. Workspace: `16 passed`, commits `38312b6`, `320362d`;
+`docs/spec.json`, `docs/adr/0001-decision.json`, `docs/plan.json`, `docs/requests/9089ce873af4.md`. A pod restart while paused
+kept the task. Tokens 202 k in / 11 k out on `gemini-2.5-flash` ≈ **$0.09**. One Langfuse trace for the whole feature
+(orchestrator + controller + agent spans).
 
 ## Troubleshooting
 

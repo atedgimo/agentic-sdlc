@@ -19,7 +19,7 @@ spec:
         - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: http://langfuse-web.langfuse.svc.cluster.local:3000/api/public/otel/v1/traces }
         - name: OTEL_EXPORTER_OTLP_HEADERS
           valueFrom: { secretKeyRef: { name: langfuse-otel, key: OTEL_EXPORTER_OTLP_HEADERS, optional: true } }
-    modelConfig: gemini-flash-lite
+    modelConfig: gemini-vertex      # step 6: Gemini on Vertex AI (free-tier fallback: gemini-flash-lite)
     tools:
       - type: McpServer
         mcpServer:

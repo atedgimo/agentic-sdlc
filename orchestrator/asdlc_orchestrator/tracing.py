@@ -1,14 +1,14 @@
 """Langfuse tracing for the orchestrator (SDK v4, OpenTelemetry-based).
 
-Everything here is a no-op when LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY are not
-set (tests, local dry runs). With keys:
-  * `setup()` creates the Langfuse client once and instruments httpx so the A2A
-    call carries W3C `traceparent` — the kagent controller forwards it to the
-    agent pod, so orchestrator, controller and agent spans can share one trace.
-  * `task_trace()` opens the root observation of a task's trace.
+Everything here is a no-op when LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY are not set.
+With keys:
+  * `setup()` creates the Langfuse client once and instruments httpx so the A2A call
+    carries W3C `traceparent` (the kagent controller forwards it to the agent pod).
+  * `task_trace()` opens the root observation of a task's trace — or, when the task
+    already has one (pausable engine: one advance per attempt), attaches to it via
+    trace_context so the whole feature stays one trace.
   * `agent_observation()` nests one observation per agent invocation.
-  * `record_events()` turns A2A events into generations (with token usage) and
-    tool observations.
+  * `record_events()` turns A2A events into generations (with token usage) and tools.
 """
 
 from __future__ import annotations
@@ -27,7 +27,6 @@ def configured() -> bool:
 
 
 def setup() -> bool:
-    """Initialise Langfuse + httpx instrumentation once. Returns True when tracing is on."""
     global _setup_done
     if _setup_done:
         return configured()
@@ -37,33 +36,40 @@ def setup() -> bool:
         return False
     from langfuse import get_client
 
-    get_client()  # registers the (global) tracer provider
+    get_client()
     try:
         from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 
         HTTPXClientInstrumentor().instrument()
         log.info("tracing enabled → %s (httpx instrumented for trace propagation)", os.environ.get("LANGFUSE_BASE_URL"))
-    except Exception as exc:  # pragma: no cover - optional dependency problems
+    except Exception as exc:  # pragma: no cover
         log.warning("httpx instrumentation unavailable: %s", exc)
     return True
 
 
 @contextmanager
-def task_trace(name: str, *, tags: list[str], metadata: dict[str, Any]) -> Iterator[Any]:
-    """Root observation of a task trace (yields the observation or None when disabled)."""
+def task_trace(name: str, *, tags: list[str], metadata: dict[str, Any],
+               trace_id: str | None = None, parent_span_id: str | None = None) -> Iterator[Any]:
+    """Root (or attached) observation of a task trace; yields the observation or None when disabled."""
     if not configured():
         yield None
         return
     from langfuse import get_client, propagate_attributes
 
     lf = get_client()
+    kwargs: dict[str, Any] = {}
+    if trace_id:
+        kwargs["trace_context"] = {"trace_id": trace_id, **({"parent_span_id": parent_span_id} if parent_span_id else {})}
     with propagate_attributes(trace_name=name, tags=tags, metadata={k: str(v) for k, v in metadata.items()}):
-        with lf.start_as_current_observation(as_type="agent", name=name) as root:
+        try:
+            cm = lf.start_as_current_observation(as_type="agent", name=f"{name}:{metadata.get('step', '')}#{metadata.get('attempt', '')}" if trace_id else name, **kwargs)
+        except TypeError:  # SDK without trace_context support
+            cm = lf.start_as_current_observation(as_type="agent", name=name)
+        with cm as root:
             yield root
 
 
 def agent_observation(agent: str):
-    """Child observation wrapping one agent invocation."""
     if not configured():
         return nullcontext(None)
     from langfuse import get_client
@@ -72,7 +78,6 @@ def agent_observation(agent: str):
 
 
 def record_events(events: list[dict[str, Any]], model: str) -> None:
-    """Create child observations from A2A events (generation per model turn, tool per call)."""
     if not configured():
         return
     from langfuse import get_client

@@ -1,16 +1,18 @@
 """Task model: what the orchestrator knows about one unit of work.
 
-A Task is created from a TaskSpec, moves through TaskState, and accumulates
-Attempts — one per agent invocation (step). The Coder↔Testing loop (step 5)
-adds gates, loops and escalation; the shapes stay flat and JSON-friendly
-because the repository stores the whole Task as one document.
+A Task is created from a TaskSpec (a plain goal, or a FeatureRequest that enters the
+full pipeline), moves through TaskState, and accumulates Attempts — one per agent
+invocation. Step 6 adds: feature requests, validated artifacts (spec / ADR / plan),
+a persisted cursor so the engine can pause for human approval and resume, decisions,
+and per-work-item execution. Everything stays flat and JSON-friendly: the repository
+stores the whole Task as one document.
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
@@ -27,21 +29,48 @@ def new_id() -> str:
 class TaskState(StrEnum):
     queued = "queued"
     running = "running"
+    awaiting_approval = "awaiting_approval"  # HITL: a human must approve / request changes / cancel
     completed = "completed"
     failed = "failed"        # infrastructure / protocol failure (agent unreachable, bad response, cap hit)
-    escalated = "escalated"  # the agents exhausted their loops — a human must look (HITL in step 8)
+    escalated = "escalated"  # the agents exhausted their loops — a human must retry (with feedback) or cancel
+    cancelled = "cancelled"
+
+
+class FeatureRequest(BaseModel):
+    """What comes from outside: the PDM's input."""
+
+    title: str = Field(min_length=3)
+    description: str = Field(min_length=10, description="Markdown: problem, context, examples")
+    constraints: list[str] = Field(default_factory=list)
+    out_of_scope: list[str] = Field(default_factory=list)
+    acceptance_hints: list[str] = Field(default_factory=list)
+    project: str = "sample-project"
+    source: Literal["ui", "file", "api"] = "api"
+    source_ref: str | None = None
 
 
 class TaskSpec(BaseModel):
-    """What the caller asks for."""
+    """What the caller asks for: a goal (code pipeline / ad-hoc) or a feature request (feature pipeline)."""
 
-    goal: str = Field(min_length=1, description="What must be achieved, in plain language")
-    project: str = Field(default="sample-project", description="Workspace directory the agents work in")
-    agent: str | None = Field(
-        default=None,
-        description="Run a single step with this agent only (ad-hoc, no gate). Omit to run the declared pipeline.",
-    )
-    max_loops: int | None = Field(default=None, ge=0, le=10, description="Override the pipeline's max_loops")
+    goal: str | None = Field(default=None, description="Plain goal (code pipeline); derived from the request's title otherwise")
+    project: str = Field(default="sample-project")
+    request: FeatureRequest | None = None
+    pipeline: str | None = Field(default=None, description="'feature' | 'code'; default: feature when a request is given, else code")
+    agent: str | None = Field(default=None, description="Run a single step with this agent only (ad-hoc, no gate, no approval)")
+    max_loops: int | None = Field(default=None, ge=0, le=10)
+    auto_approve: bool = Field(default=False, description="Skip human approvals (demos, tests, CI)")
+
+    @model_validator(mode="after")
+    def _derive(self) -> "TaskSpec":
+        if self.request is not None:
+            self.project = self.request.project
+            if not self.goal:
+                self.goal = self.request.title
+        if not self.goal or not self.goal.strip():
+            raise ValueError("either goal or request is required")
+        if self.pipeline is None:
+            self.pipeline = "feature" if self.request is not None else "code"
+        return self
 
 
 class GateResult(BaseModel):
@@ -51,36 +80,73 @@ class GateResult(BaseModel):
     passed: bool
     reasons: list[str] = Field(default_factory=list)
     feedback: str | None = None  # what the next attempt is told
+    artifact: dict[str, Any] | None = None  # validated artifact (artifact gates)
 
 
 class Attempt(BaseModel):
-    """One invocation of one agent for one pipeline step."""
+    """One invocation of one agent for one pipeline step (optionally for one work item)."""
 
     n: int
     step: str
     agent: str
-
-    @model_validator(mode="before")
-    @classmethod
-    def _legacy_step(cls, data: Any) -> Any:
-        """Documents written before step 5 have no `step`: derive it from the agent name."""
-        if isinstance(data, dict) and "step" not in data and "agent" in data:
-            data = {**data, "step": data["agent"]}
-        return data
+    work_item: int | None = None
     started_at: datetime = Field(default_factory=utcnow)
     finished_at: datetime | None = None
     state: TaskState = TaskState.running
-    input_context: str | None = None  # feedback handed in from a failed gate (loop)
-    retries: int = 0                  # transport retries (rate limits), not agent attempts
+    input_context: str | None = None  # feedback handed in (failed gate, or a human's requested changes)
+    retries: int = 0
     a2a_task_id: str | None = None
     a2a_state: str | None = None
-    summary: dict[str, Any] = Field(default_factory=dict)  # llm_turns, tool_calls, tools, usage, seconds
+    summary: dict[str, Any] = Field(default_factory=dict)
     report: str | None = None
-    verdict: dict[str, Any] | None = None  # parsed JSON verdict (testing)
+    verdict: dict[str, Any] | None = None
+    artifact: dict[str, Any] | None = None  # validated spec / adr / plan produced by this attempt
     gate: GateResult | None = None
     error: str | None = None
     trace_id: str | None = None
     trace_url: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_step(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "step" not in data and "agent" in data:
+            data = {**data, "step": data["agent"]}
+        return data
+
+
+class Cursor(BaseModel):
+    """Where the engine is; persisted so a pause (approval) or a restart can resume."""
+
+    pipeline: str = "code"
+    step_index: int = 0
+    work_item: int | None = None
+
+
+class Pending(BaseModel):
+    step: str
+    attempt_n: int
+    artifact_kind: str | None = None
+    since: datetime = Field(default_factory=utcnow)
+
+
+class Decision(BaseModel):
+    at: datetime = Field(default_factory=utcnow)
+    step: str
+    attempt_n: int | None = None
+    decision: Literal["approve", "changes", "cancel", "retry"]
+    comment: str | None = None
+
+
+class Artifacts(BaseModel):
+    spec: dict[str, Any] | None = None
+    adr: dict[str, Any] | None = None
+    plan: dict[str, Any] | None = None
+
+    def get(self, kind: str) -> dict[str, Any] | None:
+        return getattr(self, kind, None)
+
+    def set(self, kind: str, value: dict[str, Any]) -> None:
+        setattr(self, kind, value)
 
 
 class Task(BaseModel):
@@ -89,14 +155,29 @@ class Task(BaseModel):
     state: TaskState = TaskState.queued
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
-    loops: int = 0          # how many times a failed gate sent the work back
-    max_loops: int = 3      # from the pipeline step (or TaskSpec.max_loops)
+    cursor: Cursor = Field(default_factory=Cursor)
+    loops: int = 0
+    max_loops: int = 3
+    feedback: str | None = None  # input_context for the next attempt (gate feedback or a human comment)
     attempts: list[Attempt] = Field(default_factory=list)
-    escalation: dict[str, Any] | None = None  # {reason, feedback, step, attempts}
+    artifacts: Artifacts = Field(default_factory=Artifacts)
+    pending: Pending | None = None
+    decisions: list[Decision] = Field(default_factory=list)
+    escalation: dict[str, Any] | None = None
+    trace_id: str | None = None
+    trace_span_id: str | None = None  # root observation of the task's Langfuse trace (attempts attach to it)
 
     @property
     def last_attempt(self) -> Attempt | None:
         return self.attempts[-1] if self.attempts else None
+
+    def work_item(self) -> dict[str, Any] | None:
+        """The plan task the engine is currently on (feature pipeline), else None."""
+        plan = self.artifacts.plan
+        if self.cursor.work_item is None or not plan:
+            return None
+        tasks = plan.get("tasks") or []
+        return tasks[self.cursor.work_item] if self.cursor.work_item < len(tasks) else None
 
     def touch(self) -> None:
         self.updated_at = utcnow()

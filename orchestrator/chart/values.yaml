@@ -39,11 +39,57 @@ extraEnv: []
 # Must stay identical to orchestrator/config/pipeline.yaml (the local-run default) — a unit test checks it.
 graph:
   agents:
+    pdm:
+      a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/pdm/
+    architect:
+      a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/architect/
+    techlead:
+      a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/techlead/
     coder:
       a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/coder/
     testing:
       a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/testing/
-  pipeline:
+  pipelines:
+    feature:
+    - step: spec
+      agent: pdm
+      gate: spec_schema
+      artifact_kind: spec
+      artifact_path: docs/spec.json
+      on_fail: spec
+      max_loops: 2
+      approval: true
+    - step: design
+      agent: architect
+      gate: adr_schema
+      artifact_kind: adr
+      artifact_path: docs/adr/0001-decision.json
+      on_fail: design
+      max_loops: 2
+      approval: true
+    - step: plan
+      agent: techlead
+      gate: plan_schema
+      artifact_kind: plan
+      artifact_path: docs/plan.json
+      on_fail: plan
+      max_loops: 2
+      approval: true
+    - step: implement
+      agent: coder
+      gate: coder_scope
+      on_fail: implement
+      max_loops: 3
+      per_work_item: true
+      approval: true
+    - step: verify
+      agent: testing
+      gate: testing_verdict
+      on_fail: implement
+      max_loops: 3
+      per_work_item: true
+      approval: true
+    code:
     - step: implement
       agent: coder
       gate: coder_evidence

@@ -17,7 +17,7 @@ spec:
         - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
         - name: OTEL_EXPORTER_OTLP_HEADERS
           valueFrom: { secretKeyRef: { name: langfuse-otel, key: OTEL_EXPORTER_OTLP_HEADERS, optional: true } }
-    modelConfig: gemini-flash
+    modelConfig: gemini-vertex      # step 6: Gemini on Vertex AI (free-tier fallback: gemini-flash)
     systemMessage: |
       You are a smoke-test agent for the ASDLC platform.
       Reply in exactly one short sentence.

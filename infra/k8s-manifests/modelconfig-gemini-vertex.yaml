@@ -1,0 +1,17 @@
+# Gemini on Vertex AI (step 6) — paid by the GCP trial credit instead of the AI Studio free tier.
+# Rendered by infra/scripts/vertex-secret.sh from .env (GCP_PROJECT / VERTEX_LOCATION / VERTEX_MODEL);
+# credentials = Secret kagent-google-creds (service-account JSON key, never in git).
+# Switching an agent between free tier and Vertex = its `modelConfig:` field (gemini-flash-lite ↔ gemini-vertex).
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: gemini-vertex
+  namespace: kagent
+spec:
+  provider: GeminiVertexAI
+  model: gemini-2.5-flash
+  apiKeySecret: kagent-google-creds
+  apiKeySecretKey: credentials.json
+  geminiVertexAI:
+    projectID: asdlc-260822-bf60
+    location: us-central1

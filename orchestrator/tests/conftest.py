@@ -1,4 +1,4 @@
-"""Shared fixtures: a real Coder A2A result, builders for synthetic A2A results, a routing fake client."""
+"""Shared fixtures: real A2A results, the declared graph with both pipelines, an orchestrator factory."""
 
 from __future__ import annotations
 
@@ -16,27 +16,46 @@ from tests.fakes import FakeA2A, FakeRouter  # noqa: F401  (re-exported for test
 FIXTURE = Path(__file__).parent / "fixtures" / "a2a_task.json"
 TESTING_FIXTURE = Path(__file__).parent / "fixtures" / "a2a_testing_task.json"
 A2A = "http://127.0.0.1:9/api/a2a/kagent/"
+AGENTS = ["pdm", "architect", "techlead", "coder", "testing"]
 
 
 @pytest.fixture(scope="session")
 def a2a_result() -> dict[str, Any]:
-    """A real Coder run (captured in step 4): 7 tool calls incl. a passing run_pytest, final report."""
     return json.loads(FIXTURE.read_text())["result"]
 
 
 @pytest.fixture(scope="session")
 def a2a_testing_result() -> dict[str, Any]:
-    """A real Testing-agent run (captured in step 5): list_files, read_file x2, run_pytest, JSON verdict pass."""
     return json.loads(TESTING_FIXTURE.read_text())["result"]
+
+
+def make_pipeline(approval: bool = True) -> Pipeline:
+    return Pipeline(
+        agents={a: AgentRef(name=a, a2a_url=f"{A2A}{a}/") for a in AGENTS},
+        pipelines={
+            "feature": [
+                PipelineStep(step="spec", agent="pdm", gate="spec_schema", artifact_kind="spec", artifact_path="docs/spec.json",
+                             on_fail="spec", max_loops=2, approval=approval),
+                PipelineStep(step="design", agent="architect", gate="adr_schema", artifact_kind="adr",
+                             artifact_path="docs/adr/0001-decision.json", on_fail="design", max_loops=2, approval=approval),
+                PipelineStep(step="plan", agent="techlead", gate="plan_schema", artifact_kind="plan", artifact_path="docs/plan.json",
+                             on_fail="plan", max_loops=2, approval=approval),
+                PipelineStep(step="implement", agent="coder", gate="coder_scope", on_fail="implement", max_loops=3,
+                             per_work_item=True, approval=approval),
+                PipelineStep(step="verify", agent="testing", gate="testing_verdict", on_fail="implement", max_loops=3,
+                             per_work_item=True, approval=approval),
+            ],
+            "code": [
+                PipelineStep(step="implement", agent="coder", gate="coder_evidence", on_fail="implement", max_loops=3),
+                PipelineStep(step="verify", agent="testing", gate="testing_verdict", on_fail="implement", max_loops=3),
+            ],
+        },
+    )
 
 
 @pytest.fixture
 def pipeline() -> Pipeline:
-    return Pipeline(
-        agents={"coder": AgentRef(name="coder", a2a_url=A2A + "coder/"), "testing": AgentRef(name="testing", a2a_url=A2A + "testing/")},
-        steps=[PipelineStep(step="implement", agent="coder", gate="coder_evidence", on_fail="implement", max_loops=3),
-               PipelineStep(step="verify", agent="testing", gate="testing_verdict", on_fail="implement", max_loops=3)],
-    )
+    return make_pipeline()
 
 
 @pytest.fixture

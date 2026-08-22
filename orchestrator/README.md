@@ -13,9 +13,11 @@ POST /tasks {goal, project, max_loops?} ─► queued ─► [implement: coder] 
 
 | Method | Path | |
 |---|---|---|
-| `POST` | `/tasks` | body `{"goal": "...", "project": "sample-project", "max_loops": 3}` (optional `"agent"` = ad-hoc single run, no gate) → **202** `{id, state}` |
+| `POST` | `/tasks` | `{goal | request, project?, pipeline?, agent?, max_loops?, auto_approve?}` → **202** `{id, state, pipeline}` |
+| `POST` | `/features` · `/features/markdown` | a FeatureRequest (JSON, or markdown with front-matter) → a `feature` task (202) |
+| `POST` | `/tasks/{id}/decision` | `{decision: approve|changes|cancel|retry, comment?}` — the human side of HITL (409 on invalid transitions) |
 | `GET` | `/tasks/{id}` | state (`queued/running/completed/failed/escalated`), `loops/max_loops`, `escalation`, attempts (step, agent, gate `{name, passed, reasons, feedback}`, verdict, input_context, retries, summary, report, trace_url) |
-| `GET` | `/tasks` | newest first |
+| `GET` | `/tasks?state=` | newest first, optional state filter (e.g. `awaiting_approval`) |
 | `GET` | `/agents` | the declared graph + live agent cards |
 | `GET` | `/healthz` | `{status, version, tasks, state_path, tracing}` |
 | `GET` | `/` | **built-in UI**: submit a goal, live task list, attempts/report/trace link (`static/index.html`, plain JS over this API) |
@@ -25,14 +27,16 @@ POST /tasks {goal, project, max_loops?} ─► queued ─► [implement: coder] 
 
 ```
 asdlc_orchestrator/
-  models.py     TaskSpec / Attempt / GateResult / Task / TaskState (pydantic)
+  models.py     FeatureRequest / TaskSpec / Attempt / GateResult / Cursor / Pending / Decision / Artifacts / Task / TaskState
+  schemas.py    the contracts between agents: Spec, ADR, Plan (+ schema text for prompts)
+  markdown.py   requests/*.md (front-matter + body) → FeatureRequest
   a2a.py        A2AClient (agent card, message/send) + history_to_events (MCP results normalised) / summarize / final_text
-  gates.py      deterministic gates from tool evidence: coder_evidence, testing_verdict, parse_verdict
+  gates.py      deterministic gates from tool evidence: coder_evidence, coder_scope, testing_verdict, spec/adr/plan_schema
   prompts.py    what each step's agent is told (implement / verify + feedback)
   tracing.py    Langfuse v4 + httpx instrumentation (trace propagation); no-op without keys
   store.py      async TaskRepository: JsonFileRepository (snapshot) · PostgresRepository (asyncpg, JSONB, one-time import)
   registry.py   pipeline.yaml loader: agents + steps with gate / on_fail / max_loops (+ <AGENT>_A2A_URL overrides)
-  service.py    Orchestrator: create(), run_task() — the loop engine with 429 backoff and escalation
+  service.py    Orchestrator: advance() (one attempt, pausable), run_task(), decide(), recover() — loops, work items, HITL
   app.py        FastAPI routes; __main__.py runs uvicorn on :8080
 config/pipeline.yaml   the declared relationship graph for local runs (in-cluster: chart values.graph → ConfigMap)
 chart/          Helm chart: Deployment (+ wait-for-db), Service (+ NodePort 30084), PVC, ConfigMap from values.graph,
@@ -56,5 +60,5 @@ cd orchestrator && CODER_A2A_URL=http://<vm-ip>:30083/api/a2a/kagent/coder/ STAT
   uv run python -m asdlc_orchestrator
 ```
 
-Step 5 scope: Coder↔Testing loop with evidence gates, escalation to `escalated`, Postgres state. Next: the
-Tech Lead / PDM / Architect hops with spec/ADR schemas (step 6), SSE live UI (7), HITL resume on `escalated` (8).
+Step 6 scope: the five-agent feature pipeline (PDM → Architect → Tech Lead → Coder ↔ Testing per work item), schema gates,
+human approval at every hand-off, feature requests from files/UI/API, Gemini on Vertex AI. Next: SSE live UI (7), CI/CD (9).

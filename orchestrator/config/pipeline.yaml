@@ -1,22 +1,71 @@
-# The declared relationship graph of the ASDLC system (step 5: the Coder↔Testing loop).
-# Agents never call each other; the orchestrator walks `pipeline` and invokes each agent
-# over A2A. Each step may declare a deterministic `gate` (asdlc_orchestrator/gates.py)
-# and where to go `on_fail`; `max_loops` bounds consecutive failures before escalation.
+# The declared relationship graph of the ASDLC system (step 6: the full 5-agent pipeline).
+# Agents never call each other; the orchestrator walks a pipeline's steps and invokes each agent
+# over A2A. Per step: a deterministic `gate` (asdlc_orchestrator/gates.py), where to go `on_fail`
+# (bounded by `max_loops`), whether a human must `approval` the result (HITL), whether the step
+# runs `per_work_item` of the Tech Lead's plan, and which `artifact_kind` it must produce/where.
 # Mounted as a ConfigMap at /config/pipeline.yaml in-cluster (chart values.graph — keep identical).
-# Local override: CODER_A2A_URL / TESTING_A2A_URL = http://<vm-ip>:30083/api/a2a/kagent/<agent>/
+# Local override: <AGENT>_A2A_URL=http://<vm-ip>:30083/api/a2a/kagent/<agent>/
 agents:
+  pdm:
+    a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/pdm/
+  architect:
+    a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/architect/
+  techlead:
+    a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/techlead/
   coder:
     a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/coder/
   testing:
     a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/testing/
-pipeline:
-  - step: implement
-    agent: coder
-    gate: coder_evidence      # run_pytest passed=true in the Coder's own history, no write_file under tests/
-    on_fail: implement        # a Coder that did not prove its work retries itself with the gate's feedback
-    max_loops: 3
-  - step: verify
-    agent: testing
-    gate: testing_verdict     # Testing's own run_pytest passed=true AND its JSON verdict says "pass"
-    on_fail: implement        # back to the Coder with feedback_for_coder
-    max_loops: 3
+pipelines:
+  # A feature request from outside → spec → ADR → plan → (implement ↔ verify) per work item.
+  feature:
+    - step: spec
+      agent: pdm
+      gate: spec_schema
+      artifact_kind: spec
+      artifact_path: docs/spec.json
+      on_fail: spec
+      max_loops: 2
+      approval: true
+    - step: design
+      agent: architect
+      gate: adr_schema
+      artifact_kind: adr
+      artifact_path: docs/adr/0001-decision.json
+      on_fail: design
+      max_loops: 2
+      approval: true
+    - step: plan
+      agent: techlead
+      gate: plan_schema
+      artifact_kind: plan
+      artifact_path: docs/plan.json
+      on_fail: plan
+      max_loops: 2
+      approval: true
+    - step: implement
+      agent: coder
+      gate: coder_scope
+      on_fail: implement
+      max_loops: 3
+      per_work_item: true
+      approval: true
+    - step: verify
+      agent: testing
+      gate: testing_verdict
+      on_fail: implement
+      max_loops: 3
+      per_work_item: true
+      approval: true
+  # A plain coding goal (steps 4–5): Coder ↔ Testing, unattended.
+  code:
+    - step: implement
+      agent: coder
+      gate: coder_evidence
+      on_fail: implement
+      max_loops: 3
+    - step: verify
+      agent: testing
+      gate: testing_verdict
+      on_fail: implement
+      max_loops: 3
