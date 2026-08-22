@@ -1,0 +1,15 @@
+# Default model for step 1 — Google Gemini via AI Studio API key (free tier).
+# The key lives in Secret `kagent-gemini` (created by `make kagent-install` from .env);
+# this CRD only references it. Change `model` here to switch models for every Agent
+# that points at `gemini-flash`.
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: gemini-flash
+  namespace: kagent
+spec:
+  provider: Gemini
+  model: gemini-3.6-flash
+  apiKeySecret: kagent-gemini
+  apiKeySecretKey: GOOGLE_API_KEY
+  gemini: {}

@@ -1,0 +1,19 @@
+# Optional second model — OpenRouter free tier through kagent's OpenAI-compatible path.
+# Needs Secret `kagent-openrouter` (created by `make kagent-install` when OPENROUTER_API_KEY is in .env).
+# Apply with: make apply-openrouter
+#
+# Pick any free model that supports tool-calling, e.g. (as of 2026-08-22):
+#   nvidia/nemotron-3-super-120b-a12b:free · z-ai/glm-5.2:free · google/gemma-4-31b-it:free
+# List them: curl -s https://openrouter.ai/api/v1/models | jq -r '.data[] | select(.pricing.prompt=="0") | .id'
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: openrouter-free
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: nvidia/nemotron-3-super-120b-a12b:free
+  apiKeySecret: kagent-openrouter
+  apiKeySecretKey: OPENROUTER_API_KEY
+  openAI:
+    baseUrl: https://openrouter.ai/api/v1

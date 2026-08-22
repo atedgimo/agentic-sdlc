@@ -1,0 +1,15 @@
+# Smoke-test agent: no tools, one model — proves kagent ⇄ LLM works end to end.
+#   make smoke-test        → kagent invoke --agent hello --task "…"
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata:
+  name: hello
+  namespace: kagent
+spec:
+  description: Step-1 smoke-test agent. Answers briefly; has no tools.
+  type: Declarative
+  declarative:
+    modelConfig: gemini-flash
+    systemMessage: |
+      You are a smoke-test agent for the ASDLC platform.
+      Reply in exactly one short sentence.
