@@ -41,6 +41,41 @@ graph:
   agents:
     coder:
       a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/coder/
+    testing:
+      a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/testing/
   pipeline:
     - step: implement
       agent: coder
+      gate: coder_evidence
+      on_fail: implement
+      max_loops: 3
+    - step: verify
+      agent: testing
+      gate: testing_verdict
+      on_fail: implement
+      max_loops: 3
+
+# --- Postgres (step 5): task state ---------------------------------------------
+# groundhog2k/postgres subchart (the same OSS chart Langfuse 2.0 bundles). Credentials
+# come from Secret `orchestrator-postgres` (infra/scripts/orch-db-secret.sh, created once);
+# the orchestrator reads the same Secret as PGUSER/PGPASSWORD/PGDATABASE.
+database:
+  secretName: orchestrator-postgres
+  host: ""                   # "" = <release>-postgres (the subchart's Service)
+  port: 5432
+postgres:
+  enabled: true
+  settings:
+    existingSecret: orchestrator-postgres
+    superuser: { secretKey: POSTGRES_USER }
+    superuserPassword: { secretKey: POSTGRES_PASSWORD }
+  userDatabase:
+    existingSecret: orchestrator-postgres
+    name: { secretKey: POSTGRES_DB }
+    user: { secretKey: USERDB_USER }
+    password: { secretKey: USERDB_PASSWORD }
+  storage:
+    requestedSize: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }

@@ -22,6 +22,12 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
         fsGroup: 1000
+      {{- if .Values.postgres.enabled }}
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.36
+          command: ["sh", "-c", "for i in $(seq 1 60); do nc -z {{ .Values.database.host | default (printf "%s-postgres" .Release.Name) }} {{ .Values.database.port }} && exit 0; echo waiting for postgres; sleep 2; done; exit 1"]
+      {{- end }}
       containers:
         - name: orchestrator
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
@@ -35,6 +41,16 @@ spec:
             - { name: OTEL_SERVICE_NAME, value: {{ .Values.otelServiceName | quote }} }
             - { name: LOG_LEVEL,         value: {{ .Values.logLevel | quote }} }
             - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }
+            {{- if .Values.postgres.enabled }}
+            - { name: PGHOST, value: {{ .Values.database.host | default (printf "%s-postgres" .Release.Name) | quote }} }
+            - { name: PGPORT, value: {{ .Values.database.port | quote }} }
+            - name: PGDATABASE
+              valueFrom: { secretKeyRef: { name: {{ .Values.database.secretName | quote }}, key: POSTGRES_DB } }
+            - name: PGUSER
+              valueFrom: { secretKeyRef: { name: {{ .Values.database.secretName | quote }}, key: USERDB_USER } }
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.database.secretName | quote }}, key: USERDB_PASSWORD } }
+            {{- end }}
             {{- range $k := list "LANGFUSE_PUBLIC_URL" "LANGFUSE_PUBLIC_KEY" "LANGFUSE_SECRET_KEY" }}
             - name: {{ $k }}
               valueFrom:

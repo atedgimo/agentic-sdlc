@@ -1,0 +1,49 @@
+# DbGate — one web UI over every datastore in the system (3× Postgres, Valkey, ClickHouse).
+# Connections come pre-configured from Secret asdlc/dbgate-connections (infra/scripts/dbgate-secret.sh).
+#   make dbgate-deploy   →   http://<vm-ip>:30085
+# Dev-only: no login (LOGIN/PASSWORD unset), saved queries live in an emptyDir (connections are env-driven,
+# so nothing important is lost on restart).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dbgate
+  namespace: asdlc
+  labels: { app: dbgate }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dbgate }
+  template:
+    metadata:
+      labels: { app: dbgate }
+    spec:
+      containers:
+        - name: dbgate
+          image: dbgate/dbgate:7.2.5-alpine
+          ports:
+            - { name: http, containerPort: 3000 }
+          envFrom:
+            - secretRef: { name: dbgate-connections }
+          volumeMounts:
+            - { name: data, mountPath: /root/.dbgate }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 768Mi }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dbgate
+  namespace: asdlc
+spec:
+  type: NodePort
+  selector: { app: dbgate }
+  ports:
+    - { name: http, port: 3000, targetPort: http, nodePort: 30085 }

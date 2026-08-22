@@ -3,6 +3,7 @@ ASDLC orchestrator {{ .Chart.AppVersion }} deployed as release "{{ .Release.Name
   UI / API   : http://<vm-ip>:{{ if .Values.nodePort.enabled }}{{ .Values.nodePort.port }}{{ else }}<port-forward svc/{{ include "orchestrator.fullname" . }} 8080>{{ end }}/   (API docs at /docs)
   Submit     : make orch-task GOAL="..."
   State      : PVC {{ include "orchestrator.fullname" . }}-state{{ if .Values.state.keepOnUninstall }} (kept on uninstall){{ end }}
+  Database   : {{ if .Values.postgres.enabled }}Postgres {{ .Values.database.host | default (printf "%s-postgres" .Release.Name) }}:{{ .Values.database.port }} (Secret {{ .Values.database.secretName }}){{ else }}JSON snapshot on the state PVC{{ end }}
   Graph      : ConfigMap {{ include "orchestrator.fullname" . }}-pipeline (values.graph)
   Langfuse   : keys from Secret {{ .Values.langfuse.secretName }} (optional) → {{ .Values.langfuse.baseUrl }}
 

@@ -1,4 +1,4 @@
-# ASDLC infrastructure — steps 1–4
+# ASDLC infrastructure — steps 1–5
 
 Local Kubernetes for the agentic-SDLC project: a Multipass VM running **k3s + Cilium**, with
 **kagent** installed via Helm, one `ModelConfig` and one smoke-test `Agent`.
@@ -40,7 +40,7 @@ cp .env.example .env          # fill GOOGLE_API_KEY (and optionally OPENROUTER_A
 make up                       # step 1: ≈ 5–10 min on first run (image pulls)
 make coder-up                 # step 2: ToolServer (kmcp) + Coder agent + one coding task
 make langfuse-up              # step 3: self-hosted Langfuse + OTel wiring + one traced task
-make orch-up                  # step 4: orchestrator Deployment + one task through it
+make orch-up                  # steps 4–5: orchestrator + Postgres + Testing agent + one task through the loop
 ```
 
 `make up` runs, in order — each target is idempotent and can be run alone:
@@ -276,6 +276,87 @@ $ make orch-task
 ```
 Unknown agent → `failed` with `unknown agent 'nope' (not in the declared pipeline)`; pod restart keeps the tasks
 (PVC snapshot); `make workspace-pytest` → 5 passed with the Coder's commit; orchestrator pod ≈ 60 MiB.
+
+## Step 5 — Testing agent, the Coder↔Testing loop with escalation, Postgres state
+
+```
+POST /tasks ─► queued ─► [implement: coder] ─gate coder_evidence─► [verify: testing] ─gate testing_verdict─► completed
+                              ▲                                              │ fail (feedback_for_coder)
+                              └────────── loops < max_loops ─────────────────┘
+                                          loops == max_loops ──► escalated (a human must look — HITL in step 8)
+                        transport / A2A errors (after 429 backoff retries) ──► failed
+```
+
+- **Testing agent** ([`../agents/testing/agent.yaml`](../agents/testing/agent.yaml)): a read-only verifier — tools
+  `list_files`, `read_file`, `run_pytest` only — that must run the tests and end with a JSON verdict
+  (`{"verdict", "summary", "failures", "feedback_for_coder"}`). It cannot change the workspace, so the loop can't be
+  gamed by rewriting tests.
+- **Gates are deterministic and evidence-based** (`orchestrator/asdlc_orchestrator/gates.py`): `coder_evidence` = the
+  Coder's last `run_pytest` result says `passed=true` and no `write_file` touched `tests/`; `testing_verdict` = the
+  Testing agent's own `run_pytest` passed **and** its verdict JSON says `pass`. Prose never counts — an agent claiming
+  "all green" without a passing `run_pytest` fails the gate.
+- **The loop** (`service.py`): the declared graph (`config/pipeline.yaml` = chart `values.graph`) says where a failed gate
+  goes (`on_fail`) and how many consecutive failures are allowed (`max_loops`, default 3). Feedback from the gate (and
+  the verdict's `feedback_for_coder`) is handed to the next attempt. Exhausted loops → terminal state **`escalated`**
+  with the collected feedback. Gemini 429s are retried with backoff (30 s × n, 3 tries) — an infrastructure failure is
+  not an agent failure.
+- **Postgres** (`groundhog2k/postgres` subchart of the orchestrator chart, namespace `asdlc`): tasks are JSONB documents
+  (`tasks(id, state, created_at, updated_at, doc)`) behind the same `TaskRepository` seam; one Secret
+  (`orchestrator-postgres`, generated once by `infra/scripts/orch-db-secret.sh`) feeds Postgres and the orchestrator's
+  `PG*` env; the old JSON snapshot is imported once when the table is empty.
+
+| Target | What it does |
+|---|---|
+| `testing-apply` | the Testing agent CRD + wait Ready |
+| `orch-deps` / `orch-deploy` | `helm dependency update` (postgres subchart) · secrets + `helm upgrade --install --wait` |
+| `orch-test` / `orch-test-db` | offline tests (gates, loop, API) · Postgres repository tests against a throwaway `postgres:18` container |
+| `orch-task` | follows the loop: prints each attempt with its step, gate result and reasons |
+| `loop-demo` | impossible goal with `MAX_LOOPS=1` → `escalated` |
+| `orch-db-shell` | `psql` into `orchestrator-postgres-0` |
+| `dbgate-deploy` / `dbgate-url` / `dbgate-logs` | the Data UI (below) |
+
+Things learned:
+- MCP tool results arrive in the A2A history as `{"content": [{"text": "<json>"}], "structuredContent": {...}}` — the
+  gates read the structured payload (`a2a.normalize_tool_response`), not the raw envelope.
+- Old documents lack new fields: a `model_validator(mode="before")` derives `Attempt.step` for pre-step-5 records and the
+  loaders skip (and log) anything unreadable instead of crash-looping the service — the first deploy did exactly that.
+- A Helm chart dependency is a real workflow: `Chart.yaml` `dependencies` → `helm dependency update` → `Chart.lock`
+  (committed) + `charts/*.tgz` (ignored); the subchart's Service is `<release>-postgres`; a `wait-for-db` init container
+  plus asyncpg connect retries make startup order irrelevant.
+- pytest collects any `test*`-prefixed function — a helper called `testing_result` was silently "run"; `python_functions = ["test_*"]`.
+
+### Data UI — one browser over every datastore
+
+`make dbgate-deploy` runs **DbGate** (`dbgate/dbgate:7.2.5-alpine`, [`dbgate/dbgate.yaml`](dbgate/dbgate.yaml)) at
+**http://<vm-ip>:30085** with five connections pre-configured from the existing Secrets
+([`scripts/dbgate-secret.sh`](scripts/dbgate-secret.sh) copies the credentials into `asdlc/dbgate-connections`):
+
+| Connection | What you see |
+|---|---|
+| `orchestrator Postgres (asdlc)` | `tasks` — every task as a JSONB document (`doc`), state/timestamps as columns |
+| `kagent Postgres` | kagent's sessions, A2A tasks, events |
+| `Langfuse Postgres` | projects, API keys, prompts, users |
+| `Langfuse ClickHouse` | `traces`, `observations`, `scores` — the analytics store behind the Langfuse UI |
+| `Langfuse Valkey (Redis)` | ingestion queues / cache |
+
+No login (local dev); saved queries live in an `emptyDir` — connections are env-driven, so nothing important is lost
+on restart. Re-run `make dbgate-deploy` after any of the source Secrets change.
+
+### Step-5 baseline (2026-08-22)
+
+```
+$ make orch-task
+  attempt #1  implement/coder   completed  gate=coder_evidence:✔   8.54s
+  attempt #2  verify/testing    completed  gate=testing_verdict:✔  4.57s
+  state      : completed   loops=0/3   attempts=2      tokens: 26178   tool calls: 11
+$ make loop-demo            # impossible goal, MAX_LOOPS=1
+  attempt #1  implement/coder   failed     gate=coder_evidence:✘ (agent ended in state 'failed')
+  attempt #2  implement/coder   failed     gate=coder_evidence:✘ (agent ended in state 'failed')
+  state      : escalated   loops=1/1   attempts=2   escalation: coder_evidence failed 2 times (max_loops=1)
+```
+`kubectl -n asdlc get pods` → `orchestrator-postgres-0` Running; `/healthz` → `repository: postgres`; the six step-4 tasks
+were imported; a pod restart keeps all eight tasks. One Langfuse trace per task holds both agents' observations
+(14 generations with usage for the happy path).
 
 ## Troubleshooting
 

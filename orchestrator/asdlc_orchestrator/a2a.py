@@ -12,6 +12,7 @@ Event shapes produced by `history_to_events`:
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
@@ -149,8 +150,27 @@ def history_to_events(task: dict[str, Any]) -> list[dict[str, Any]]:
                         ev = pending.pop(k)
                         break
             if ev is not None:
-                ev["response"] = r.get("response")
+                ev["response"] = normalize_tool_response(r.get("response"))
     return events
+
+
+def normalize_tool_response(resp: Any) -> Any:
+    """MCP tool results arrive as {"content": [{"type": "text", "text": "<json>"}], "structuredContent": {...},
+    "isError": bool}. Return the structured payload when present (or the parsed text), else the raw value."""
+    if not isinstance(resp, dict):
+        return resp
+    if isinstance(resp.get("structuredContent"), dict):
+        return resp["structuredContent"]
+    content = resp.get("content")
+    if isinstance(content, list) and content:
+        texts = [c.get("text") for c in content if isinstance(c, dict) and c.get("type") == "text"]
+        if texts:
+            joined = "\n".join(t for t in texts if t)
+            try:
+                return json.loads(joined)
+            except (ValueError, TypeError):
+                return joined
+    return resp
 
 
 def _usage(u: dict[str, Any] | None) -> dict[str, int] | None:
@@ -167,6 +187,7 @@ def _usage(u: dict[str, Any] | None) -> dict[str, int] | None:
 
 
 def final_text(task: dict[str, Any]) -> str:
+    """The agent's last text turn; for failed tasks kagent may put the error in status.message instead."""
     texts = [
         p.get("text", "")
         for m in task.get("history", [])
@@ -174,7 +195,10 @@ def final_text(task: dict[str, Any]) -> str:
         for p in m.get("parts", [])
         if p.get("kind") == "text" and p.get("text")
     ]
-    return texts[-1] if texts else ""
+    if texts:
+        return texts[-1]
+    status_msg = (task.get("status") or {}).get("message") or {}
+    return " ".join(p.get("text", "") for p in status_msg.get("parts", []) if p.get("kind") == "text").strip()
 
 
 def summarize(events: list[dict[str, Any]]) -> dict[str, Any]:

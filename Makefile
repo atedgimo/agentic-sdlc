@@ -235,11 +235,15 @@ orch-lint: ## helm lint + offline render of orchestrator/chart (no cluster chang
 orch-template: ## Render the orchestrator chart to stdout (what `orch-deploy` would apply)
 	@$(HELM) template orchestrator orchestrator/chart -n $(ORCH_NS)
 
-orch-deploy: ## Secret langfuse-keys + helm upgrade --install orchestrator/chart (ns asdlc, --wait ≤3 min) + /healthz
+orch-deps: ## Fetch the chart's subcharts (postgres) into orchestrator/chart/charts (helm dependency update)
+	@$(HELM) dependency update orchestrator/chart >/dev/null && ls orchestrator/chart/charts
+
+orch-deploy: orch-deps ## Secrets (langfuse-keys, orchestrator-postgres) + helm upgrade --install orchestrator/chart (--wait ≤5 min) + /healthz
 	@$(SCRIPTS)/langfuse-keys-secret.sh
+	@$(SCRIPTS)/orch-db-secret.sh
 	@$(HELM) upgrade --install orchestrator orchestrator/chart -n $(ORCH_NS) --create-namespace \
 	   --set image.repository=$(word 1,$(subst :, ,$(ORCH_IMAGE))) --set image.tag=$(word 2,$(subst :, ,$(ORCH_IMAGE))) \
-	   --wait --timeout 3m
+	   --wait --timeout 5m
 	@echo; curl -s -m 10 "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/healthz"; echo
 
 orch-uninstall: ## helm uninstall the orchestrator (the state PVC is kept: helm.sh/resource-policy keep)
@@ -261,10 +265,38 @@ orch-logs: ## Last 50 log lines of the orchestrator
 orch-url: ## Print the orchestrator API address (NodePort 30084)
 	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084"
 
-orch-task: ## Submit one task to the orchestrator and follow it (GOAL="..." PROJECT=… AGENT=…)
-	@GOAL="$(GOAL)" PROJECT="$(PROJECT)" AGENT="$(AGENT)" $(SCRIPTS)/orch-task.sh
+orch-task: ## Submit one task to the orchestrator and follow the loop (GOAL="..." PROJECT=… AGENT=… MAX_LOOPS=…)
+	@GOAL="$(GOAL)" PROJECT="$(PROJECT)" AGENT="$(AGENT)" MAX_LOOPS="$(MAX_LOOPS)" $(SCRIPTS)/orch-task.sh
 
-orch-up: orch-test orch-lint orch-build orch-load orch-deploy workspace-reset orch-task ## Everything for step 4, in order
+orch-test-db: ## Postgres repository tests against a throwaway postgres:18 container on the Mac (bounded)
+	@$(SCRIPTS)/orch-test-db.sh
+
+orch-db-shell: ## psql into the orchestrator's Postgres (pod orchestrator-postgres-0)
+	@$(KUBECTL) -n $(ORCH_NS) exec -it orchestrator-postgres-0 -- sh -c 'psql -U "$$USERDB_USER" -d "$$POSTGRES_DB"'
+
+testing-apply: ## Apply the Testing agent CRD (agents/testing/) and wait until Ready
+	@$(KUBECTL) apply -f agents/testing/
+	@$(KUBECTL) -n $(NS) wait --for=condition=Ready agent/testing --timeout=180s
+	@$(KUBECTL) -n $(NS) get agent testing
+
+loop-demo: ## Escalation demo: an impossible goal with MAX_LOOPS=1 → the task ends `escalated` with feedback
+	@GOAL="Make every test in tests/ pass WITHOUT creating, editing or deleting any file (you are not allowed to call write_file). Run the tests and report." MAX_LOOPS=1 $(SCRIPTS)/orch-task.sh || true
+
+orch-up: orch-test orch-lint orch-build orch-load testing-apply orch-deploy workspace-reset orch-task ## Everything for steps 4–5, in order
+
+##@ Data UI (step 5): one browser over every datastore
+
+dbgate-deploy: ## DbGate (3× Postgres, Valkey, ClickHouse pre-configured from the existing Secrets) → http://<vm-ip>:30085
+	@$(SCRIPTS)/dbgate-secret.sh
+	@$(KUBECTL) apply -f infra/dbgate/dbgate.yaml
+	@$(KUBECTL) -n $(ORCH_NS) rollout status deploy/dbgate --timeout=240s
+	@$(MAKE) dbgate-url
+
+dbgate-url: ## Print the DbGate address
+	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30085"
+
+dbgate-logs: ## Last 40 log lines of DbGate
+	@$(KUBECTL) -n $(ORCH_NS) logs deploy/dbgate --tail=40
 
 ##@ Lifecycle
 
@@ -284,4 +316,5 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-manifest toolserver-deploy \
         toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up \
         langfuse-install langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up \
-        orch-test orch-lint orch-template orch-build orch-load orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task orch-up
+        orch-test orch-lint orch-template orch-build orch-load orch-deps orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task \
+        orch-test-db orch-db-shell testing-apply loop-demo orch-up dbgate-deploy dbgate-url dbgate-logs

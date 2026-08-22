@@ -1,49 +1,54 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# orch-task.sh — submit one task to the orchestrator and follow it to the end.
+# orch-task.sh — submit one task to the orchestrator and follow the loop to the end.
 #
-#   GOAL      what to achieve (default: the sample-project task)
-#   PROJECT   workspace directory (default sample-project)
-#   AGENT     agent name from the declared pipeline (default coder)
-#   ORCH_URL  default http://<vm-ip>:30084
+#   GOAL       what to achieve (default: the sample-project task)
+#   PROJECT    workspace directory (default sample-project)
+#   AGENT      run a single agent ad hoc (no gate); empty = the declared pipeline
+#   MAX_LOOPS  override the pipeline's max_loops (e.g. 1 for the escalation demo)
+#   ORCH_URL   default http://<vm-ip>:30084
 #
-# POST /tasks → poll GET /tasks/{id} every 2 s, at most 5 minutes (bounded),
-# then print state, summary, report and the Langfuse trace URL.
-# Exit code: 0 completed, 1 failed, 2 timeout/unreachable.
+# POST /tasks → poll GET /tasks/{id} every 2 s, at most 10 minutes (bounded),
+# printing each attempt as it finishes; then state, escalation, report, trace URL.
+# Exit code: 0 completed, 1 failed/escalated, 2 timeout/unreachable.
 # -----------------------------------------------------------------------------
 . "$(dirname "$0")/lib.sh"
 need curl; need jq
 ORCH_URL="${ORCH_URL:-http://$(vm_ip):30084}"
 GOAL="${GOAL:-make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.}"
 PROJECT="${PROJECT:-sample-project}"
-AGENT="${AGENT:-coder}"
 
-log "POST $ORCH_URL/tasks  (agent=$AGENT project=$PROJECT)"
-resp="$(jq -nc --arg g "$GOAL" --arg p "$PROJECT" --arg a "$AGENT" '{goal:$g, project:$p, agent:$a}' \
-  | curl -s -m 15 -X POST "$ORCH_URL/tasks" -H 'Content-Type: application/json' -d @-)" || die "orchestrator unreachable at $ORCH_URL"
+body="$(jq -nc --arg g "$GOAL" --arg p "$PROJECT" --arg a "${AGENT:-}" --arg m "${MAX_LOOPS:-}" \
+  '{goal:$g, project:$p} + (if $a != "" then {agent:$a} else {} end) + (if $m != "" then {max_loops:($m|tonumber)} else {} end)')"
+log "POST $ORCH_URL/tasks  ($(printf '%s' "$body" | jq -c 'del(.goal)'))"
+resp="$(printf '%s' "$body" | curl -s -m 15 -X POST "$ORCH_URL/tasks" -H 'Content-Type: application/json' -d @-)" || die "orchestrator unreachable at $ORCH_URL"
 id="$(printf '%s' "$resp" | jq -r '.id // empty')"
 [ -n "$id" ] || die "unexpected response: $resp"
 ok "task $id accepted"
 
-state=""
-for i in $(seq 1 150); do
+state=""; shown=0
+for i in $(seq 1 300); do
   task="$(curl -s -m 10 "$ORCH_URL/tasks/$id")" || true
   state="$(printf '%s' "$task" | jq -r '.state // empty')"
-  case "$state" in completed|failed) break ;; esac
-  [ $((i % 5)) -eq 0 ] && printf '  … %s (%ss)\n' "${state:-?}" $((i * 2))
+  n="$(printf '%s' "$task" | jq -r '[.attempts[] | select(.finished_at != null)] | length')"
+  while [ "${shown:-0}" -lt "${n:-0}" ]; do
+    printf '%s' "$task" | jq -r --argjson k "$shown" '.attempts[$k] | "  attempt #\(.n)  \(.step)/\(.agent)  \(.state)  gate=\(.gate.name // "-"):\(if .gate.passed then "✔" else "✘" end)\(if (.gate.reasons // []) | length > 0 then " (" + (.gate.reasons | join("; ") | .[0:160]) + ")" else "" end)  \(.summary.seconds // "-")s\(if .retries > 0 then "  retries=\(.retries)" else "" end)"'
+    shown=$((shown + 1))
+  done
+  case "$state" in completed|failed|escalated) break ;; esac
   sleep 2
 done
 case "$state" in
-  completed|failed) ;;
-  *) die "timed out after 5 min (last state: ${state:-unknown}) — check: make orch-logs" ;;
+  completed|failed|escalated) ;;
+  *) die "timed out after 10 min (last state: ${state:-unknown}) — check: make orch-logs" ;;
 esac
 
 echo
 printf '%s' "$task" | jq -r '
-  "  state      : \(.state)",
-  "  attempt    : #\(.attempts[-1].n) agent=\(.attempts[-1].agent) a2a=\(.attempts[-1].a2a_state // "-") seconds=\(.attempts[-1].summary.seconds // "-")",
-  "  summary    : llm_turns=\(.attempts[-1].summary.llm_turns // "-") tool_calls=\(.attempts[-1].summary.tool_calls // "-") tokens=\(.attempts[-1].summary.usage.total // "-")",
+  "  state      : \(.state)   loops=\(.loops)/\(.max_loops)   attempts=\(.attempts|length)",
+  (if .escalation then "  escalation : \(.escalation.reason)\n  feedback   : \(.escalation.feedback // "-" | .[0:400])" else empty end),
+  "  tokens     : \([.attempts[].summary.usage.total // 0] | add)   tool calls: \([.attempts[].summary.tool_calls // 0] | add)",
   "  error      : \(.attempts[-1].error // "-")",
   "  trace      : \(.attempts[-1].trace_url // "-")",
-  "  report     :", (.attempts[-1].report // "-" | split("\n") | map("    " + .) | join("\n"))'
-[ "$state" = completed ] && ok "task $id completed" || die "task $id failed"
+  "  last report:", (.attempts[-1].report // "-" | split("\n") | map("    " + .) | join("\n"))'
+[ "$state" = completed ] && ok "task $id completed" || die "task $id ended: $state"

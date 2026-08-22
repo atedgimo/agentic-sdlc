@@ -28,7 +28,8 @@
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:13px; white-space:nowrap; }
   tr.row { cursor:pointer; } tr.row:hover { background:var(--bg); } tr.selected { outline:2px solid var(--accent); }
   .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; color:#fff; }
-  .completed { background:var(--ok); } .failed { background:var(--bad); } .running { background:var(--run); } .queued { background:var(--queued); }
+  .completed { background:var(--ok); } .failed { background:var(--bad); } .running { background:var(--run); } .queued { background:var(--queued); } .escalated { background:#7c3aed; }
+  .gate-ok { color:var(--ok); } .gate-bad { color:var(--bad); }
   pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; white-space:pre-wrap; font-size:12.5px; }
   .kv { display:grid; grid-template-columns: 120px 1fr; gap:4px 10px; font-size:13px; }
   .kv div:nth-child(odd) { color:var(--muted); }
@@ -50,8 +51,10 @@
       <textarea id="goal" required>make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.</textarea>
       <label for="project">Project directory</label>
       <input id="project" value="sample-project">
-      <label for="agent">Agent</label>
+      <label for="agent">Agent (ad-hoc single run; leave "pipeline" for the declared loop)</label>
       <select id="agent"></select>
+      <label for="maxloops">Max loops (blank = pipeline default)</label>
+      <input id="maxloops" type="number" min="0" max="10" placeholder="3">
       <button id="submit" type="submit">Run task</button>
       <div id="formmsg" class="muted"></div>
     </form>
@@ -59,7 +62,7 @@
   <section>
     <h2>Tasks <span class="muted" id="refresh">(auto-refresh 3 s)</span></h2>
     <table>
-      <thead><tr><th>id</th><th>state</th><th>agent</th><th>created</th><th>attempt</th><th>tokens</th><th>secs</th></tr></thead>
+      <thead><tr><th>id</th><th>state</th><th>loops</th><th>attempts</th><th>created</th><th>tokens</th><th>last gate</th></tr></thead>
       <tbody id="rows"><tr><td colspan="7" class="muted">loading…</td></tr></tbody>
     </table>
     <div id="detail"></div>
@@ -76,11 +79,12 @@
   async function loadAgents() {
     try {
       const r = await fetch('/agents'); const d = await r.json();
-      $('agent').replaceChildren(...d.agents.map(a => el('option', { value: a.name }, a.name + (a.error ? ' (unreachable)' : ''))));
-    } catch (e) { $('agent').replaceChildren(el('option', { value: 'coder' }, 'coder')); }
+      $('agent').replaceChildren(el('option', { value: '' }, 'pipeline: ' + d.pipeline.map(s => s.step + '→' + s.agent).join(' · ')),
+        ...d.agents.map(a => el('option', { value: a.name }, a.name + (a.error ? ' (unreachable)' : ''))));
+    } catch (e) { $('agent').replaceChildren(el('option', { value: '' }, 'pipeline')); }
   }
   async function loadHealth() {
-    try { const h = await (await fetch('/healthz')).json(); $('health').textContent = `v${h.version} · ${h.tasks} tasks · tracing ${h.tracing ? 'on' : 'off'}`; }
+    try { const h = await (await fetch('/healthz')).json(); $('health').textContent = `v${h.version} · ${h.tasks} tasks · ${h.repository} · tracing ${h.tracing ? 'on' : 'off'}`; }
     catch (e) { $('health').textContent = 'unreachable'; }
   }
   async function loadTasks() {
@@ -88,10 +92,11 @@
     const rows = tasks.map(t => {
       const a = t.attempts[t.attempts.length - 1] || {};
       const tr = el('tr', { className: 'row' + (t.id === selected ? ' selected' : '') });
-      tr.append(el('td', {}, t.id), el('td'), el('td', {}, t.spec.agent), el('td', {}, fmtTime(t.created_at)),
-                el('td', {}, a.n ? '#' + a.n : ''), el('td', {}, (a.summary && a.summary.usage) ? a.summary.usage.total : ''),
-                el('td', {}, (a.summary && a.summary.seconds) ? a.summary.seconds : ''));
-      tr.children[1].append(badge(t.state));
+      const tokens = t.attempts.reduce((n, x) => n + ((x.summary && x.summary.usage) ? x.summary.usage.total : 0), 0);
+      const gate = a.gate ? el('span', { className: a.gate.passed ? 'gate-ok' : 'gate-bad' }, `${a.step} ${a.gate.passed ? '✔' : '✘'}`) : el('span', { className: 'muted' }, a.step || '');
+      tr.append(el('td', {}, t.id), el('td'), el('td', {}, `${t.loops}/${t.max_loops}`), el('td', {}, String(t.attempts.length)),
+                el('td', {}, fmtTime(t.created_at)), el('td', {}, tokens || ''), el('td'));
+      tr.children[1].append(badge(t.state)); tr.children[6].append(gate);
       tr.onclick = () => { selected = t.id; render(); };
       return tr;
     });
@@ -106,14 +111,20 @@
     d.append(el('h2', {}, 'Task ' + t.id));
     const kv = el('div', { className: 'kv' });
     const add = (k, v) => { kv.append(el('div', {}, k)); const vv = el('div'); if (v instanceof Node) vv.append(v); else vv.textContent = v ?? ''; kv.append(vv); };
-    add('state', badge(t.state)); add('goal', t.spec.goal); add('project', t.spec.project); add('agent', t.spec.agent);
+    add('state', badge(t.state)); add('goal', t.spec.goal); add('project', t.spec.project); add('run', t.spec.agent ? 'ad-hoc: ' + t.spec.agent : 'pipeline');
+    add('loops', `${t.loops} / ${t.max_loops}`);
+    if (t.escalation) { add('escalation', el('span', { className: 'err' }, t.escalation.reason)); add('feedback', t.escalation.feedback || ''); }
     add('created', new Date(t.created_at).toLocaleString()); add('updated', new Date(t.updated_at).toLocaleString());
     d.append(kv);
     t.attempts.forEach(a => {
-      d.append(el('h2', {}, `Attempt #${a.n} · ${a.agent}`));
+      d.append(el('h2', {}, `Attempt #${a.n} · ${a.step} / ${a.agent}`));
       const k = el('div', { className: 'kv' });
       const ad = (x, y) => { k.append(el('div', {}, x)); const vv = el('div'); if (y instanceof Node) vv.append(y); else vv.textContent = y ?? ''; k.append(vv); };
       ad('state', badge(a.state)); ad('a2a state', a.a2a_state || '');
+      if (a.gate) ad('gate', el('span', { className: a.gate.passed ? 'gate-ok' : 'gate-bad' }, `${a.gate.name} ${a.gate.passed ? '✔ passed' : '✘ ' + (a.gate.reasons || []).join('; ')}`));
+      if (a.verdict) ad('verdict', `${a.verdict.verdict}${a.verdict.summary ? ' — ' + a.verdict.summary : ''}`);
+      if (a.input_context) ad('feedback in', a.input_context);
+      if (a.retries) ad('retries', String(a.retries));
       ad('started', fmtTime(a.started_at)); ad('finished', fmtTime(a.finished_at));
       if (a.summary && a.summary.usage) ad('summary', `${a.summary.llm_turns} model turns · ${a.summary.tool_calls} tool calls (${(a.summary.tools || []).join(', ')}) · ${a.summary.usage.total} tokens · ${a.summary.seconds}s`);
       if (a.trace_url) ad('trace', el('a', { href: a.trace_url, target: '_blank' }, a.trace_url));
@@ -126,7 +137,8 @@
     ev.preventDefault(); $('submit').disabled = true; $('formmsg').textContent = 'submitting…';
     try {
       const r = await fetch('/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ goal: $('goal').value, project: $('project').value, agent: $('agent').value }) });
+        body: JSON.stringify(Object.assign({ goal: $('goal').value, project: $('project').value },
+          $('agent').value ? { agent: $('agent').value } : {}, $('maxloops').value !== '' ? { max_loops: Number($('maxloops').value) } : {})) });
       const d = await r.json();
       if (!r.ok) throw new Error(JSON.stringify(d.detail || d));
       selected = d.id; $('formmsg').textContent = `task ${d.id} accepted`; loadTasks();
