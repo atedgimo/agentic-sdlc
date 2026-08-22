@@ -48,22 +48,31 @@ vm_exists() { multipass info "$VM_NAME" >/dev/null 2>&1; }
 vm_state()  { multipass info "$VM_NAME" --format json | jq -r ".info[\"$VM_NAME\"].state"; }
 vm_ip()     { multipass info "$VM_NAME" --format json | jq -r ".info[\"$VM_NAME\"].ipv4[0]"; }
 
-# Run a single command inside the VM:      vm_exec kubectl get nodes
-vm_exec()   { multipass exec "$VM_NAME" -- "$@"; }
+# ---- Multipass exec wrappers ----------------------------------------------------
+# Two hard-won rules (both cause `multipass exec` to hang forever otherwise):
+#   1. Never redirect the HOST side of `multipass exec` to /dev/null. If you need a quiet
+#      probe, silence it INSIDE the guest (see vm_quiet).
+#   2. Every call gets a hard cap (VM_EXEC_TIMEOUT, default 600 s) via perl's alarm —
+#      macOS has no `timeout` — so a hung session fails loudly instead of blocking forever.
+: "${VM_EXEC_TIMEOUT:=600}"
+_mp_exec() { perl -e 'alarm shift; exec @ARGV' "$VM_EXEC_TIMEOUT" multipass exec "$VM_NAME" -- "$@"; }
 
-# Run a bash script (from stdin/heredoc) inside the VM, with KUBECONFIG preset:
+# Run a single command inside the VM (output visible):   vm_exec kubectl get nodes
+vm_exec()   { _mp_exec "$@"; }
+
+# Quiet probe — exit code only, output discarded in the guest:   vm_quiet test -x /usr/local/bin/k3s
+vm_quiet()  { _mp_exec bash -c 'exec "$@" >/dev/null 2>&1' _ "$@"; }
+
+# Run a multi-line bash script inside the VM, with KUBECONFIG preset. The script is read
+# from stdin (heredoc) and handed over as an argument — not streamed — e.g.
 #     vm_script <<'EOF'
 #     kubectl get nodes
 #     EOF
 # Extra env for the guest can be passed as arguments:  vm_script FOO=bar <<'EOF' ... EOF
-# NOTE: the script is passed as an argument (bash -c), NOT streamed over stdin (bash -s):
-# `multipass exec … bash -s <<EOF` hangs indefinitely when its output is redirected or
-# it runs without a terminal. Reading the heredoc here and handing it over as a string
-# keeps the call sites unchanged and avoids the hang.
 vm_script() {
   local script
   script="$(cat)"
-  multipass exec "$VM_NAME" -- env KUBECONFIG=/etc/rancher/k3s/k3s.yaml "$@" bash -c "$script" </dev/null
+  _mp_exec env KUBECONFIG=/etc/rancher/k3s/k3s.yaml "$@" bash -c "$script"
 }
 
 # Fail if the VM is missing or stopped; if it is booting ("Starting"/"Restarting"),
@@ -74,7 +83,7 @@ require_vm() {
   for i in $(seq 1 24); do
     state="$(vm_state)"
     case "$state" in
-      Running)  vm_exec true >/dev/null 2>&1 && return 0 ;;
+      Running)  vm_quiet true && return 0 ;;
       Starting|Restarting|Unknown) ;;
       *) die "VM '$VM_NAME' is $state — run 'make vm-start'" ;;
     esac

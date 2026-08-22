@@ -24,7 +24,7 @@ require_vm
 VM_IP="$(vm_ip)"
 
 # ---- 1. k3s -----------------------------------------------------------------
-if vm_exec test -x /usr/local/bin/k3s; then
+if vm_quiet test -x /usr/local/bin/k3s; then
   ok "k3s already installed: $(vm_exec k3s --version | head -1)"
 else
   log "Installing k3s${K3S_VERSION:+ $K3S_VERSION} (Flannel disabled — Cilium will be the CNI)"
@@ -38,7 +38,7 @@ EOF
 fi
 
 # ---- 2. Cilium CLI -----------------------------------------------------------
-if vm_exec test -x /usr/local/bin/cilium; then
+if vm_quiet test -x /usr/local/bin/cilium; then
   ok "cilium CLI already installed: $(vm_exec cilium version --client 2>/dev/null | head -1)"
 else
   log "Installing Cilium CLI"
@@ -57,10 +57,7 @@ fi
 
 # ---- 3. Cilium CNI -----------------------------------------------------------
 # `cilium install` records a Helm release; its DaemonSet is the cheapest "is it installed" probe.
-if vm_script <<'EOF' >/dev/null 2>&1
-kubectl -n kube-system get daemonset cilium
-EOF
-then
+if vm_quiet env KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl -n kube-system get daemonset cilium; then
   ok "Cilium already installed (DaemonSet present) — skipping install"
 else
   log "Installing Cilium $CILIUM_VERSION (pod CIDR 10.42.0.0/16)"
@@ -77,9 +74,13 @@ fi
 log "Waiting for Cilium and the node to become Ready"
 vm_script <<'EOF'
 set -euo pipefail
-cilium status --wait --wait-duration 5m
+cilium status --wait --wait-duration 5m --interactive=false
 kubectl wait --for=condition=Ready node --all --timeout=180s
-kubectl -n kube-system wait --for=condition=Ready pod --all --timeout=180s
+# Wait on workloads, not on `pod --all`: k3s' helm-install Job pods end as Completed and
+# would never satisfy a Ready condition.
+kubectl -n kube-system rollout status ds/cilium        --timeout=180s
+kubectl -n kube-system rollout status ds/cilium-envoy  --timeout=180s
+kubectl -n kube-system rollout status deploy/coredns   --timeout=180s
 echo
 kubectl get nodes -o wide
 kubectl -n kube-system get pods
