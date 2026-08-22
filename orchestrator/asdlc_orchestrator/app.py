@@ -1,10 +1,10 @@
 """HTTP API of the orchestrator (FastAPI).
 
-    POST /tasks            {goal, project?, agent?}  → 202 {id, state}; the run is scheduled in-process
+    POST /tasks            {goal, project?, agent?, max_loops?}  → 202 {id, state}; the run is scheduled in-process
     GET  /tasks            newest first
-    GET  /tasks/{id}       full record incl. attempts, summary, report, trace_url
+    GET  /tasks/{id}       full record incl. attempts (step, gate, verdict, report, trace_url), loops, escalation
     GET  /agents           declared graph + live agent cards
-    GET  /healthz
+    GET  /healthz          {status, version, tasks, repository, tracing}
     GET  /                 small built-in UI (static/index.html); /docs = OpenAPI
 """
 
@@ -13,9 +13,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from typing import Any
-
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
@@ -25,7 +25,7 @@ from .a2a import A2AClient
 from .models import Task, TaskSpec
 from .registry import load_pipeline
 from .service import Orchestrator
-from .store import JsonFileRepository
+from .store import JsonFileRepository, PostgresRepository
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -33,14 +33,28 @@ STATIC = Path(__file__).parent / "static"
 
 def build_default_orchestrator() -> Orchestrator:
     tracing.setup()
-    repo = JsonFileRepository(os.environ.get("STATE_PATH", "./tasks.json"))
+    state_path = os.environ.get("STATE_PATH", "./tasks.json")
+    if os.environ.get("PGHOST"):
+        repo = PostgresRepository(import_from=state_path)  # asyncpg reads PG* env
+    else:
+        repo = JsonFileRepository(state_path)
     pipeline = load_pipeline()
     return Orchestrator(repo, pipeline, model=os.environ.get("CODER_MODEL", "gemini-3.5-flash-lite"))
 
 
 def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
-    app = FastAPI(title="ASDLC Orchestrator", version=__version__)
     orch = orchestrator or build_default_orchestrator()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await orch.repo.init()
+        log.info("repository: %s", orch.repo.kind)
+        try:
+            yield
+        finally:
+            await orch.repo.close()
+
+    app = FastAPI(title="ASDLC Orchestrator", version=__version__, lifespan=lifespan)
     app.state.orchestrator = orch
     app.state.background: set[asyncio.Task[Any]] = set()
 
@@ -51,17 +65,17 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.post("/tasks", status_code=202)
     async def create_task(spec: TaskSpec) -> dict[str, str]:
-        task = orch.create(spec)
+        task = await orch.create(spec)
         schedule(orch.run_task(task.id))
         return {"id": task.id, "state": task.state}
 
     @app.get("/tasks")
     async def list_tasks() -> list[Task]:
-        return orch.repo.list()
+        return await orch.repo.list()
 
     @app.get("/tasks/{task_id}")
     async def get_task(task_id: str) -> Task:
-        task = orch.repo.get(task_id)
+        task = await orch.repo.get(task_id)
         if task is None:
             raise HTTPException(status_code=404, detail=f"task {task_id} not found")
         return task
@@ -86,12 +100,12 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
-        repo = orch.repo
         return {
             "status": "ok",
             "version": __version__,
-            "tasks": len(repo.list()),
-            "state_path": str(getattr(repo, "path", "memory")),
+            "tasks": len(await orch.repo.list()),
+            "repository": orch.repo.kind,
+            "state_path": str(getattr(orch.repo, "path", getattr(orch.repo, "import_from", "")) or ""),
             "tracing": tracing.configured(),
         }
 

@@ -12,6 +12,7 @@ dependencies = [
     "pyyaml>=6",
     "langfuse>=4,<5",
     "opentelemetry-instrumentation-httpx>=0.50b0",
+    "asyncpg>=0.30",
 ]
 
 [dependency-groups]
@@ -27,4 +28,5 @@ packages = ["asdlc_orchestrator"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+python_functions = ["test_*"]   # helpers like testing_result() must not be collected
 asyncio_mode = "auto"

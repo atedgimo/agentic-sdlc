@@ -6,7 +6,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from asdlc_orchestrator.app import create_app
-from tests.conftest import FakeA2A
+from tests.fakes import FakeA2A
 
 ROOT = Path(__file__).resolve().parents[1]
 

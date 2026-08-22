@@ -1,10 +1,22 @@
-# The declared relationship graph of the ASDLC system (step 4: one agent, one step).
-# Agents never call each other; the orchestrator walks `pipeline` and invokes each
-# agent over A2A. Mounted as a ConfigMap at /config/pipeline.yaml in-cluster.
-# Local override: CODER_A2A_URL=http://<vm-ip>:30083/api/a2a/kagent/coder/
+# The declared relationship graph of the ASDLC system (step 5: the Coder↔Testing loop).
+# Agents never call each other; the orchestrator walks `pipeline` and invokes each agent
+# over A2A. Each step may declare a deterministic `gate` (asdlc_orchestrator/gates.py)
+# and where to go `on_fail`; `max_loops` bounds consecutive failures before escalation.
+# Mounted as a ConfigMap at /config/pipeline.yaml in-cluster (chart values.graph — keep identical).
+# Local override: CODER_A2A_URL / TESTING_A2A_URL = http://<vm-ip>:30083/api/a2a/kagent/<agent>/
 agents:
   coder:
     a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/coder/
+  testing:
+    a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/testing/
 pipeline:
   - step: implement
     agent: coder
+    gate: coder_evidence      # run_pytest passed=true in the Coder's own history, no write_file under tests/
+    on_fail: implement        # a Coder that did not prove its work retries itself with the gate's feedback
+    max_loops: 3
+  - step: verify
+    agent: testing
+    gate: testing_verdict     # Testing's own run_pytest passed=true AND its JSON verdict says "pass"
+    on_fail: implement        # back to the Coder with feedback_for_coder
+    max_loops: 3

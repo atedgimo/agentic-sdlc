@@ -7,3 +7,8 @@ appVersion: "0.1.0"
 keywords: [asdlc, orchestrator, a2a, kagent]
 sources:
   - https://github.com/atedgimo/agentic-sdlc
+dependencies:
+  - name: postgres
+    version: 1.6.8
+    repository: https://groundhog2k.github.io/helm-charts/
+    condition: postgres.enabled
