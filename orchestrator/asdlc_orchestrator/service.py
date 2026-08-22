@@ -21,6 +21,7 @@ import time
 from typing import Any, Awaitable, Callable, Protocol
 
 from . import gates, prompts, tracing
+from .events import EventHub
 from .a2a import A2AClient, final_text, history_to_events, summarize
 from .models import Attempt, Decision, GateResult, Pending, Task, TaskSpec, TaskState, utcnow
 from .registry import Pipeline, PipelineStep
@@ -40,6 +41,20 @@ ClientFactory = Callable[[str], AgentClient]
 Sleeper = Callable[[float], Awaitable[None]]
 
 
+def _tool_line(e: dict[str, Any]) -> str:
+    """`write_file sample-project/calc.py` / `run_pytest sample-project — 2 failed, 3 passed` style."""
+    args = e.get("args") or {}
+    name = e.get("name", "tool")
+    target = args.get("path") or args.get("message") or ""
+    resp = e.get("response")
+    tail = ""
+    if name == "run_pytest" and isinstance(resp, dict) and resp.get("summary"):
+        tail = f" — {resp['summary']}"
+    elif name == "git_commit" and isinstance(resp, dict) and resp.get("commit"):
+        tail = f" → {resp['commit']}"
+    return f"{name} {target}{tail}".strip()
+
+
 def is_rate_limited(text: str | None) -> bool:
     return bool(text) and any(m in text for m in RATE_LIMIT_MARKERS)
 
@@ -54,6 +69,7 @@ class Orchestrator:
         retry_attempts: int = 3,
         retry_backoff: float = 30.0,
         sleep: Sleeper = asyncio.sleep,
+        live_status: bool = True,
     ) -> None:
         self.repo = repo
         self.pipeline = pipeline
@@ -62,6 +78,8 @@ class Orchestrator:
         self.retry_attempts = retry_attempts
         self.retry_backoff = retry_backoff
         self._sleep = sleep
+        self.hub = EventHub()
+        self.live_status = live_status
 
     # ---- commands -------------------------------------------------------------
     async def create(self, spec: TaskSpec) -> Task:
@@ -121,6 +139,8 @@ class Orchestrator:
             raise ValueError(f"unknown decision {decision!r}")
         task.decisions.append(rec)
         await self._save(task)
+        self._status(task, {"approve": f"approved after {step_name}", "changes": f"changes requested after {step_name}",
+                            "retry": "retrying after escalation", "cancel": "rejected — task cancelled"}[decision])
         return task
 
     async def recover(self) -> list[str]:
@@ -136,6 +156,19 @@ class Orchestrator:
                 await self._save(task)
                 ids.append(task.id)
         return ids
+
+    # ---- live status -----------------------------------------------------------------
+    def _status(self, task: Task, text: str) -> None:
+        self.hub.publish({"type": "status", "task_id": task.id, "text": text})
+
+    @staticmethod
+    def _verb(step: PipelineStep, task: Task) -> str:
+        item = task.work_item()
+        where = f" on item {task.cursor.work_item + 1}" if task.cursor.work_item is not None else ""
+        label = f" ({item.get('id')} {item.get('title')})" if item else ""
+        return {
+            "spec": "drafting the spec", "adr": "writing the ADR", "plan": "breaking the ADR into work items",
+        }.get(step.artifact_kind or "", "verifying" + where + label if step.gate == "testing_verdict" else "implementing" + where + label)
 
     # ---- the engine -------------------------------------------------------------
     def _steps(self, task: Task) -> list[PipelineStep]:
@@ -184,6 +217,7 @@ class Orchestrator:
         attempt = Attempt(n=len(task.attempts) + 1, step=step.step, agent=step.agent, work_item=task.cursor.work_item, input_context=feedback)
         task.attempts.append(attempt)
         await self._save(task)
+        self._status(task, f"{step.agent} · {self._verb(step, task)}" + (" — with feedback from the last attempt" if feedback else ""))
 
         ctx = self._gate_ctx(task, step)
         with tracing.task_trace("orchestrate-task", tags=["orchestrator", "step-6", task.cursor.pipeline, step.agent],
@@ -191,7 +225,7 @@ class Orchestrator:
                                 trace_id=task.trace_id, parent_span_id=task.trace_span_id) as root:
             if root is not None and task.trace_id is None:
                 task.trace_id, task.trace_span_id = getattr(root, "trace_id", None), getattr(root, "id", None)
-            gate = await self._run_attempt(attempt, step, agent.a2a_url, text, ctx)
+            gate = await self._run_attempt(attempt, step, agent.a2a_url, text, ctx, task)
             if root is not None:
                 root.update(input=text[:2000], output=attempt.report or attempt.error,
                             metadata={"step": step.step, "attempt": attempt.n, "gate": gate.model_dump() if gate else None})
@@ -199,6 +233,7 @@ class Orchestrator:
 
         if gate is None:  # transport/protocol failure
             task.state = TaskState.failed
+            self._status(task, f"{step.agent} · failed: {(attempt.error or '')[:120]}")
         elif gate.passed:
             if step.artifact_kind and gate.artifact is not None:
                 attempt.artifact = gate.artifact
@@ -206,8 +241,10 @@ class Orchestrator:
             if step.approval and not task.spec.auto_approve:
                 task.state = TaskState.awaiting_approval
                 task.pending = Pending(step=step.step, attempt_n=attempt.n, artifact_kind=step.artifact_kind)
+                self._status(task, f"waiting for your decision after {step.step}")
             else:
                 self._move_forward(task)
+                self._status(task, f"{step.agent} · {step.step} passed the {gate.name} gate" + (" — completed" if task.state is TaskState.completed else ""))
         else:  # gate failed → loop back or escalate (the step's own budget, unless the task overrides it)
             limit = task.spec.max_loops if task.spec.max_loops is not None else step.max_loops
             if step.on_fail is not None and task.loops < limit:
@@ -217,15 +254,18 @@ class Orchestrator:
                     task.cursor.step_index = self.pipeline.step_index(task.cursor.pipeline, step.on_fail)
                 log.info("task %s: gate %s failed at %s → loop %d/%d back to %s", task.id, gate.name, step.step,
                          task.loops, task.max_loops, step.on_fail)
+                self._status(task, f"{step.agent} · {(gate.reasons[0] if gate.reasons else 'gate failed')[:90]} — sending back to {step.on_fail} (attempt {task.loops + 1}/{limit + 1})")
             elif step.on_fail is not None:
                 task.state = TaskState.escalated
                 task.escalation = {"reason": f"{gate.name} failed {task.loops + 1} times (max_loops={limit})",
                                    "step": step.step, "attempts": len(task.attempts),
                                    "feedback": gate.feedback or "; ".join(gate.reasons)}
                 task.feedback = gate.feedback or "; ".join(gate.reasons)
+                self._status(task, f"escalated after {step.step}: {(gate.reasons[0] if gate.reasons else '')[:90]} — your turn")
             else:
                 task.state = TaskState.failed
                 attempt.error = f"gate {gate.name} failed: " + "; ".join(gate.reasons)
+                self._status(task, f"{step.agent} · gate {gate.name} failed — task failed")
         await self._save(task)
         if task.state not in ACTIVE:
             tracing.flush()
@@ -260,11 +300,17 @@ class Orchestrator:
             task.state = TaskState.completed
 
     # ---- one attempt ---------------------------------------------------------------
-    async def _run_attempt(self, attempt: Attempt, step: PipelineStep, url: str, text: str, ctx: dict[str, Any]) -> GateResult | None:
+    async def _run_attempt(self, attempt: Attempt, step: PipelineStep, url: str, text: str, ctx: dict[str, Any],
+                           task: Task | None = None) -> GateResult | None:
         t0 = time.time()
+
+        async def on_progress(e: dict[str, Any]) -> None:
+            if task is not None:
+                self._status(task, f"{attempt.agent} · {_tool_line(e)}")
+
         try:
             with tracing.agent_observation(f"{attempt.agent} #{attempt.n}") as obs:
-                result = await self._send_with_retry(url, text, attempt)
+                result = await self._send_with_retry(url, text, attempt, on_progress)
                 events = history_to_events(result)
                 attempt.summary = summarize(events) | {"seconds": round(time.time() - t0, 2)}
                 attempt.report = final_text(result)
@@ -294,12 +340,22 @@ class Orchestrator:
         attempt.trace_url = tracing.trace_url(attempt.trace_id)
         return gate
 
-    async def _send_with_retry(self, url: str, text: str, attempt: Attempt) -> dict[str, Any]:
+    async def _send_with_retry(self, url: str, text: str, attempt: Attempt, on_progress: Any = None) -> dict[str, Any]:
         client = self.client_factory(url)
         last: Exception | None = None
         for i in range(self.retry_attempts):
             try:
-                result = await client.send_task(text)
+                live = getattr(client, "send_task_live", None)
+                if live is not None and self.live_status:
+                    try:
+                        result = await live(text, on_progress)
+                    except Exception as exc:  # protocol trouble with the live path → plain blocking send
+                        if is_rate_limited(str(exc)):
+                            raise
+                        log.warning("live A2A path failed (%s) — falling back to blocking send", exc)
+                        result = await client.send_task(text)
+                else:
+                    result = await client.send_task(text)
             except Exception as exc:
                 if not is_rate_limited(str(exc)) or i == self.retry_attempts - 1:
                     raise
@@ -320,3 +376,4 @@ class Orchestrator:
     async def _save(self, task: Task) -> None:
         task.touch()
         await self.repo.save(task)
+        self.hub.publish({"type": "task", "task": task.model_dump(mode="json")})

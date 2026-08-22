@@ -338,6 +338,63 @@ dbgate-url: ## Print the DbGate address
 dbgate-logs: ## Last 40 log lines of DbGate
 	@$(KUBECTL) -n $(ORCH_NS) logs deploy/dbgate --tail=40
 
+# ---- Live UI (step 7) -------------------------------------------------------
+UI_IMAGE ?= asdlc/ui:dev
+UI_NS    ?= $(ORCH_NS)
+
+##@ Live UI (step 7): the strip board — SSE live updates, HITL rail, cost ticker, trace links
+
+board-install: ## npm ci in ui/ and fetch Playwright's Chromium (first time only)
+	@cd ui && npm ci --no-audit --no-fund && npx playwright install chromium
+
+board-demo: ## Deterministic demo backend on :8080 (real engine, canned agents; DEMO_DELAY=s per tool call) — pair with `make board-dev`
+	@cd orchestrator && DEMO_DELAY=$${DEMO_DELAY:-1} DEMO_TESTING_FAIL_FIRST=$${DEMO_TESTING_FAIL_FIRST:-1} uv run python -m asdlc_orchestrator.demo
+
+board-dev: ## Vite dev server on http://127.0.0.1:5173, /api → the demo backend (:8080) unless API_TARGET=http://host:port
+	@cd ui && API_TARGET=$${API_TARGET:-http://127.0.0.1:8080} npm run dev
+
+board-dev-cluster: ## Vite dev server with /api → the cluster's orchestrator (NodePort 30084)
+	@cd ui && API_TARGET=http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084 npm run dev
+
+board-typecheck: ## tsc -b over ui/
+	@cd ui && npm run typecheck
+
+board-e2e: ## Playwright (headless Chromium) against the demo backend: SSE no-reload updates, approve/changes/reject, reconnect, holding pattern, cost, trace links
+	@cd ui && npx playwright test
+
+board-smoke: ## Live smoke on the deployed board: file requests/add-power-and-sqrt.md, watch PDM status lines, approve the spec, check trace link + cost (≈ $0.02)
+	@cd ui && BOARD_URL=http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30086 npx playwright test -c playwright.live.config.ts
+
+board-build: ## Build the UI image (node build → nginx serving dist + proxying /api), linux/arm64
+	@docker build --platform linux/arm64 -t $(UI_IMAGE) ui
+
+board-load: ## Load the UI image into the k3s node
+	@IMAGE=$(UI_IMAGE) $(SCRIPTS)/image-load.sh
+
+board-lint: ## helm template ui/chart
+	@$(HELM) template asdlc-ui ui/chart -n $(UI_NS) >/dev/null && echo "chart renders"
+
+board-deploy: ## helm upgrade --install asdlc-ui ui/chart (Deployment + NodePort 30086, --wait ≤3 min) and print the address
+	@$(HELM) upgrade --install asdlc-ui ui/chart -n $(UI_NS) --create-namespace \
+	   --set image.repository=$(word 1,$(subst :, ,$(UI_IMAGE))) --set image.tag=$(word 2,$(subst :, ,$(UI_IMAGE))) \
+	   --wait --timeout 3m
+	@$(MAKE) board-url
+
+board-redeploy: board-build board-load ## Rebuild + reload the image and restart the UI pod
+	@$(KUBECTL) -n $(UI_NS) rollout restart deploy/asdlc-ui
+	@$(KUBECTL) -n $(UI_NS) rollout status deploy/asdlc-ui --timeout=120s
+
+board-url: ## Print the strip board address (NodePort 30086)
+	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30086"
+
+board-logs: ## Last 40 log lines of the UI pod (nginx)
+	@$(KUBECTL) -n $(UI_NS) logs deploy/asdlc-ui --tail=40
+
+board-uninstall: ## Remove the UI release
+	@$(HELM) -n $(UI_NS) uninstall asdlc-ui
+
+board-up: board-install board-typecheck board-e2e board-build board-load board-deploy ## Everything for step 7, in order
+
 ##@ Lifecycle
 
 up: check-tools vm-create k3s-install kubeconfig kagent-cli kagent-install apply smoke-test ## Everything: VM → k3s+Cilium → kubeconfig → kagent → agent → smoke test
@@ -358,4 +415,5 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         langfuse-install langfuse-models langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up \
         orch-test orch-lint orch-template orch-build orch-load orch-deps orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task \
         orch-test-db orch-db-shell testing-apply loop-demo orch-up dbgate-deploy dbgate-url dbgate-logs \
-        vertex-setup vertex-secret vertex-probe agents-apply feature pending approve changes retry cancel feature-demo
+        vertex-setup vertex-secret vertex-probe agents-apply feature pending approve changes retry cancel feature-demo \
+        board-install board-demo board-dev board-dev-cluster board-typecheck board-e2e board-build board-load board-lint board-deploy board-redeploy board-url board-logs board-uninstall board-smoke board-up

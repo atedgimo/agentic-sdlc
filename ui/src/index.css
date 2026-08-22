@@ -1,0 +1,147 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* self-hosted type (no CDN — the board must work inside the VM network) */
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans-condensed/500.css";
+@import "@fontsource/ibm-plex-sans-condensed/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-heading: var(--font-display);
+
+  /* the board's own tokens (see README: "Design") */
+  --color-board: var(--board);
+  --color-ink: var(--ink);
+  --color-rule: var(--rule);
+  --color-signal: var(--signal);
+  --color-strip-idle: var(--strip-idle);
+  --color-strip-running: var(--strip-running);
+  --color-strip-passed: var(--strip-passed);
+  --color-strip-failed: var(--strip-failed);
+  --color-strip-clearance: var(--strip-clearance);
+
+  /* shadcn mapping */
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-sidebar: var(--background);
+  --color-sidebar-foreground: var(--foreground);
+  --color-chart-1: var(--signal);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+}
+
+:root {
+  --board: #e6e3da;
+  --ink: #1b1f24;
+  --rule: #2a2e33;
+  --signal: #1f57a6;
+  --strip-idle: #f7f5ee;
+  --strip-running: #f1dc84;
+  --strip-passed: #cfe3cf;
+  --strip-failed: #efb3a8;
+  --strip-clearance: #bbd3ea;
+
+  --background: var(--board);
+  --foreground: var(--ink);
+  --card: var(--strip-idle);
+  --card-foreground: var(--ink);
+  --popover: var(--strip-idle);
+  --popover-foreground: var(--ink);
+  --primary: var(--signal);
+  --primary-foreground: #f7f5ee;
+  --secondary: #d9d5c9;
+  --secondary-foreground: var(--ink);
+  --muted: #d9d5c9;
+  --muted-foreground: #4b5057;
+  --accent: var(--strip-clearance);
+  --accent-foreground: var(--ink);
+  --destructive: #9b2f1f;
+  --border: var(--rule);
+  --input: var(--rule);
+  --ring: var(--signal);
+  --radius: 2px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "tnum" 1;
+  }
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+  }
+}
+
+/* the active bay: a slow light sweep, like a strip being pushed along the bay */
+@keyframes bay-sweep {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.bay-running {
+  background-image: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  background-size: 300% 100%;
+  animation: bay-sweep 6s linear infinite;
+}
+.strip-running {
+  background-image: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.45) 50%, transparent 60%);
+  background-size: 300% 100%;
+  animation: bay-sweep 6s linear infinite;
+}
+@keyframes status-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+.status-in {
+  animation: status-in 400ms ease-out;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.live-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

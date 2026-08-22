@@ -1,0 +1,17 @@
+# The live UI: one nginx pod serving the React build and proxying /api/ to the orchestrator.
+image:
+  repository: asdlc/ui
+  tag: dev
+  pullPolicy: Never          # images are imported into k3s's containerd by `make ui-load`
+
+# Where nginx forwards /api/ (the orchestrator Service inside the cluster).
+orchestratorUrl: http://orchestrator.asdlc.svc.cluster.local:8080
+
+service:
+  type: NodePort
+  port: 80
+  nodePort: 30086
+
+resources:
+  requests: {cpu: 10m, memory: 32Mi}
+  limits: {memory: 128Mi}
