@@ -338,7 +338,7 @@ Things learned:
 | `orchestrator Postgres (asdlc)` | `tasks` — every task as a JSONB document (`doc`), state/timestamps as columns |
 | `kagent Postgres` | kagent's sessions, A2A tasks, events |
 | `Langfuse Postgres` | projects, API keys, prompts, users |
-| `Langfuse ClickHouse` | `traces`, `observations`, `scores` — the analytics store behind the Langfuse UI |
+| `Langfuse ClickHouse` | `events_core` / `events_full` (Langfuse 4 stores everything as events; `traces`/`observations` stay empty) |
 | `Langfuse Valkey (Redis)` | ingestion queues / cache |
 
 No login (local dev); saved queries live in an `emptyDir` — connections are env-driven, so nothing important is lost
