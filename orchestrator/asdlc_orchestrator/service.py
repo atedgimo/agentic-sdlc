@@ -284,6 +284,12 @@ class Orchestrator:
         step = steps[idx]
         task.feedback = None
         nxt = idx + 1
+        # a new step starts with a fresh loop budget — unless the next step's on_fail points back here
+        # (implement ↔ verify form one loop group and share the budget)
+        # (at the end of the pipeline the count stays as the record of the last loop group)
+        inner = nxt < len(steps) and steps[nxt].on_fail is not None and any(s.step == steps[nxt].on_fail for s in steps[: idx + 1])
+        if nxt < len(steps) and not inner:
+            task.loops = 0
         if step.per_work_item:
             if nxt < len(steps) and steps[nxt].per_work_item:
                 task.cursor.step_index = nxt
@@ -317,7 +323,10 @@ class Orchestrator:
                 attempt.a2a_task_id = result.get("id")
                 attempt.a2a_state = (result.get("status") or {}).get("state")
                 tracing.record_events(events, self.model)
-                if attempt.a2a_state != "completed":
+                # kagent leaves a task `working` when the agent ends without a final text; if it did tool work the
+                # gate judges the evidence like any other run (a silent end is not a failed run)
+                silent_end = attempt.a2a_state == "working" and any(e["type"] == "tool" for e in events)
+                if attempt.a2a_state != "completed" and not silent_end:
                     gate = GateResult(name=step.gate or "a2a", passed=False,
                                       reasons=[f"agent ended in state {attempt.a2a_state!r}: {(attempt.report or '')[:200]}"],
                                       feedback=f"The previous attempt ended in state {attempt.a2a_state!r}. {(attempt.report or '')[:500]}")
@@ -363,7 +372,11 @@ class Orchestrator:
             else:
                 state = (result.get("status") or {}).get("state")
                 out = final_text(result)
-                transient = state != "completed" and (is_rate_limited(out) or not out.strip())
+                did_work = any(e["type"] == "tool" for e in history_to_events(result))
+                # rate-limited or kagent-`failed` runs are retried; a run kagent left `working` that did tool work but
+                # ended without a final text is real (Gemini does that) — the gate decides, no re-run
+                silent_end = state == "working" and did_work and not out.strip()
+                transient = state != "completed" and not silent_end and (is_rate_limited(out) or not out.strip())
                 if not transient or i == self.retry_attempts - 1:
                     return result
                 last = RuntimeError(f"agent ended {state!r} ({'rate-limited' if is_rate_limited(out) else 'no output'}): {out[:120]}")

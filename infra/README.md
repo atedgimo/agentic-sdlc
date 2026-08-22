@@ -447,11 +447,13 @@ browser ──► "View trace" ────────────────�
   in-process hub; a stream starts with a `snapshot` of all tasks, then `task` / `status` frames with increasing ids. Keepalive
   comment every 15 s, `retry: 1000`; a reconnecting browser sends `Last-Event-ID` and the server replays from a 500-event ring
   buffer, so a dropped connection loses nothing. No WebSocket, no polling.
-- **Live status lines** ([`a2a.py`](../orchestrator/asdlc_orchestrator/a2a.py) `send_task_live`): the engine now sends
-  `message/send` with `blocking: false` and polls `tasks/get` every 2 s; each new tool call in the growing history becomes a
-  line such as `coder · write_file sample-project/calc.py` or `testing · run_pytest sample-project — 2 failed, 3 passed`.
-  The engine adds its own: attempt start, gate verdicts, `sending back to implement (attempt 2/4)`, escalation, `waiting for
-  your decision after plan`, and each decision. Any protocol trouble on the live path falls back to the blocking send.
+- **Live status lines** ([`a2a.py`](../orchestrator/asdlc_orchestrator/a2a.py) `send_task_live`): the engine now calls the
+  agent with A2A **`message/stream`** — kagent streams one `status-update` per agent message, so every tool call becomes a
+  line such as `coder · write_file sample-project/calc.py` or `testing · run_pytest sample-project — 2 failed, 3 passed` the
+  moment it happens; the stream ends when the run ends (same semantics as the old blocking call) and the full task is then
+  read with `tasks/get`. The engine adds its own lines: attempt start, gate verdicts, `sending back to implement (attempt
+  2/4)`, escalation, `waiting for your decision after plan`, and each decision. A broken stream re-attaches with
+  `tasks/resubscribe`; a server without streaming makes the engine fall back to the blocking send.
 - **Cost ticker** ([`cost.py`](../orchestrator/asdlc_orchestrator/cost.py), `GET /cost?since=`): Langfuse's own numbers —
   `GET /api/public/v2/metrics` with `sum(totalCost)` over observations since the browser's local midnight, cached 30 s.
   Needs the model prices from `make langfuse-models` (otherwise the sum is $0.00).
@@ -494,6 +496,13 @@ $0.00 → $0.09 during the run (Langfuse's `sum(totalCost)` for the day: $0.11 a
   the suite; macOS has no `timeout` binary, so don't rely on one in the Makefile.
 - A burst of replayed events renders in one React frame: the header keeps only the latest status line (by design); tests
   that need every line collect them from the stream itself, not from the DOM.
+- **Never wait for a terminal A2A task state.** When an agent's run ends without a final text (Gemini does that now and
+  then, even after real tool work), kagent leaves the task `working` forever. The run's end is signalled by the blocking
+  call returning or the `message/stream` stream closing — the first live-path attempt (non-blocking send + `tasks/get`
+  polling) waited for `completed` and froze the Coder bay at "working". Likewise a run that did tool work but ended
+  without text is *not* a silent failure: the gate judges it, the engine does not re-run it.
+- `task.loops` is the budget of one loop group (implement ↔ verify); it resets when the pipeline moves to a new step —
+  before the fix the design stage's one failure showed up as `attempt 2/4` on the Coder's first attempt.
 - Keep a just-filed strip selected even before its first SSE event arrives — otherwise the default-selection logic snaps
   back to the newest existing strip and the rail shows no buttons.
 

@@ -26,7 +26,7 @@ and a cost ticker in the header. Everything on the page changes over **SSE** —
 | Decisions | `POST /api/tasks/{id}/decision` | **Approve** → `approve`, **Request changes** → `changes` (note required, the stage re-runs with it), **Reject task** → `cancel`; escalated strips get **Retry** (`retry`, optional note) and Reject. |
 | Cost ticker | `GET /api/cost?since=<local midnight>` | The orchestrator asks Langfuse's metrics API for `sum(totalCost)` — Langfuse's own cost data, no ledger of our own; 30 s cache, refreshed every 30 s. |
 | Trace links | `attempt.trace_url` / `GET /api/config` | `http://<langfuse>/project/asdlc/traces/<trace_id>` — the trace is the log viewer. |
-| Status line | `status` SSE events | Emitted by the engine at attempt start, per tool call while the agent works (non-blocking A2A send + `tasks/get` polling), on gate results, loops, escalation, pauses and decisions. |
+| Status line | `status` SSE events | Emitted by the engine at attempt start, per tool call while the agent works (A2A `message/stream`), on gate results, loops, escalation, pauses and decisions. |
 | Inlet | `POST /api/features` | "File a feature request" — the same FeatureRequest as `make feature FILE=…`. |
 
 `/api/…` is the only origin the page talks to: Vite proxies it in development, nginx in the cluster
