@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3"]
 
 [build-system]
 requires = ["hatchling"]
@@ -30,3 +30,4 @@ testpaths = ["tests"]
 pythonpath = ["."]
 python_functions = ["test_*"]   # helpers like testing_result() must not be collected
 asyncio_mode = "auto"
+timeout = 60                    # no test may hang the suite silently

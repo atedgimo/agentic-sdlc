@@ -59,7 +59,7 @@ make feature FILE=requests/add-power-and-sqrt.md                        # step 6
 | `smoke-test` | `kagent invoke --agent hello` — **step 1 is done when this prints an answer** |
 
 Daily use: `make down` (stop VM, keep state) · `make vm-create` (resume) · `make kagent-status` ·
-`make ui-url` (kagent UI) · `make vm-shell` (kubectl/cilium inside the VM).
+`make ui-url` (kagent UI) · `make board-url` (the strip board, step 7) · `make vm-shell` (kubectl/cilium inside the VM).
 
 ### kagent UI
 
@@ -427,6 +427,75 @@ kept the task. Tokens 202 k in / 11 k out on `gemini-2.5-flash` ≈ **$0.09**. O
   (Vertex list prices) and the orchestrator labels its generations with the real model (`coderModel` in the chart values).
   Only the orchestrator's observations carry token usage — kagent's pod-side spans do not — and prices apply from the moment
   they are registered (earlier traces stay at $0).
+
+## Step 7 — the live UI: a strip board over SSE, with the HITL rail, cost ticker and trace links
+
+```
+browser ◄── GET /api/events (SSE) ◄── nginx (ui pod, NodePort 30086) ◄── orchestrator /events ◄── EventHub ◄── engine (_save, status)
+browser ──► POST /api/features · POST /api/tasks/{id}/decision ──► nginx ──► orchestrator        /cost ──► Langfuse metrics API
+browser ──► "View trace" ─────────────────────────────────────────────────────────────────────► Langfuse /project/asdlc/traces/<id>
+```
+
+- **The board** ([`../ui/`](../ui/README.md)): an air-traffic-control strip board — a strip per task, a bay per agent
+  (PDM → Architect → Tech lead → Coder ⟲ Testing), the Coder↔Testing loop drawn as a **holding pattern** with the attempt
+  counter (`attempt 2/4`), a persistent **Clearance** rail for decisions (Approve · Request changes (note) · Reject task;
+  Retry for escalated strips), a live status line and "$X.XX today" in the header. Vite + React 19 + Tailwind 4 + shadcn/ui,
+  built into an nginx image ([`../ui/Dockerfile`](../ui/Dockerfile)), deployed by [`../ui/chart`](../ui/chart) as its own
+  Deployment + Service; nginx proxies `/api/` → `orchestrator.asdlc.svc:8080` with `proxy_buffering off` (SSE).
+- **One stream, one direction** ([`events.py`](../orchestrator/asdlc_orchestrator/events.py), `GET /events` in
+  [`app.py`](../orchestrator/asdlc_orchestrator/app.py)): every persisted task change and every status line is published to an
+  in-process hub; a stream starts with a `snapshot` of all tasks, then `task` / `status` frames with increasing ids. Keepalive
+  comment every 15 s, `retry: 1000`; a reconnecting browser sends `Last-Event-ID` and the server replays from a 500-event ring
+  buffer, so a dropped connection loses nothing. No WebSocket, no polling.
+- **Live status lines** ([`a2a.py`](../orchestrator/asdlc_orchestrator/a2a.py) `send_task_live`): the engine now sends
+  `message/send` with `blocking: false` and polls `tasks/get` every 2 s; each new tool call in the growing history becomes a
+  line such as `coder · write_file sample-project/calc.py` or `testing · run_pytest sample-project — 2 failed, 3 passed`.
+  The engine adds its own: attempt start, gate verdicts, `sending back to implement (attempt 2/4)`, escalation, `waiting for
+  your decision after plan`, and each decision. Any protocol trouble on the live path falls back to the blocking send.
+- **Cost ticker** ([`cost.py`](../orchestrator/asdlc_orchestrator/cost.py), `GET /cost?since=`): Langfuse's own numbers —
+  `GET /api/public/v2/metrics` with `sum(totalCost)` over observations since the browser's local midnight, cached 30 s.
+  Needs the model prices from `make langfuse-models` (otherwise the sum is $0.00).
+- **Trace links**: every bay, every attempt row and the rail link to `LANGFUSE_PUBLIC_URL/project/asdlc/traces/<trace_id>` —
+  the trace *is* the log viewer; nothing is rebuilt.
+- **Demo backend** ([`demo.py`](../orchestrator/asdlc_orchestrator/demo.py), `make board-demo`): the real engine, API, SSE
+  and HITL with canned agent results replayed with small delays — the board animates deterministically without a cluster,
+  a model or a cent. `make board-e2e` runs Playwright against it (see the list in [`../ui/README.md`](../ui/README.md)).
+
+| Target | What it does |
+|---|---|
+| `board-install` | `npm ci` in `ui/` + Playwright's Chromium |
+| `board-demo` / `board-dev` / `board-dev-cluster` | demo backend on :8080 · Vite on :5173 with `/api` → demo · `/api` → the cluster (NodePort 30084) |
+| `board-typecheck` / `board-e2e` | `tsc -b` · Playwright against the demo backend (headless) |
+| `board-build` / `board-load` / `board-lint` / `board-deploy` | image (node build → nginx) → k3s → `helm upgrade --install asdlc-ui` (NodePort 30086) |
+| `board-redeploy` / `board-url` / `board-logs` / `board-uninstall` | rebuild + reload + rollout restart · address · nginx logs · remove |
+| `board-smoke` | one live run on the deployed board: file `requests/add-power-and-sqrt.md`, watch the PDM's status lines, approve the spec, check the trace link and the ticker (≈ $0.02) |
+| `board-up` | everything for step 7, in order |
+
+### Step-7 baseline (2026-08-22)
+
+`make board-e2e` (demo backend, headless Chromium): 2 passed in 18 s — the full feature flow over SSE with one page load,
+Request changes / Approve / Reject from the rail, `attempt 1/4 → 2/4` in the holding pattern, reconnect + replay with the
+server closing the stream every 8 events. `make board-smoke` on <http://192.168.252.3:30086> (3.0 min, real agents): task
+`e41cdd879f8a` filed from the board → `pdm · list_files / read_file / write_file …` status lines through nginx → **hold after
+spec** (29 s, 4 tools, 17.6 k tokens) → *Approve* from the rail → Architect attempt 2 **failed** the `adr_schema` gate
+(no `write_file` evidence, 118 s — listed under "Failed attempts" on the rail) → re-run → passed (33 s) → hold after design.
+"View trace" → `http://192.168.252.3:30300/project/asdlc/traces/f77907a3c692156da20b4d0af4a7701a`; the ticker moved
+$0.00 → $0.09 during the run (Langfuse's `sum(totalCost)` for the day: $0.11 afterwards). The strip is left on hold for a look —
+`make cancel ID=e41cdd879f8a` clears it.
+
+### Step-7 traps
+
+- `helm upgrade` with the same image tag (`:dev`) changes nothing in the pod spec, so the pod keeps running the **old** image
+  after `*-load`. `make orch-redeploy` / `make board-redeploy` do the rollout restart.
+- SSE through nginx needs `proxy_buffering off` (and the API sends `X-Accel-Buffering: no`); without it events arrive in
+  4 kB batches and the board looks frozen.
+- Streaming test clients (httpx `ASGITransport`, Starlette's `TestClient`) buffer the **whole** response: a test of an
+  endless stream must make the server close it (`SSE_DROP_EVERY=N`) or it waits forever. `pytest-timeout` (60 s) now guards
+  the suite; macOS has no `timeout` binary, so don't rely on one in the Makefile.
+- A burst of replayed events renders in one React frame: the header keeps only the latest status line (by design); tests
+  that need every line collect them from the stream itself, not from the DOM.
+- Keep a just-filed strip selected even before its first SSE event arrives — otherwise the default-selection logic snaps
+  back to the newest existing strip and the rail shows no buttons.
 
 ## Troubleshooting
 

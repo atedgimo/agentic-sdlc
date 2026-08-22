@@ -12,13 +12,17 @@ Event shapes produced by `history_to_events`:
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 import uuid
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 import httpx
 
 AGENT_CARD_PATH = ".well-known/agent-card.json"
+TERMINAL_STATES = {"completed", "failed", "canceled", "cancelled", "rejected"}
+Progress = Callable[[dict[str, Any]], Awaitable[None]]
 
 
 class A2AError(RuntimeError):
@@ -73,6 +77,34 @@ class A2AClient:
             r = await s.post(self.base_url, json=_message_send_payload(text, blocking))
             r.raise_for_status()
             return _unwrap(r.json())
+
+    async def send_task_live(self, text: str, on_progress: Progress | None = None, poll_interval: float = 2.0,
+                             timeout: float = 900.0) -> dict[str, Any]:
+        """message/send without blocking, then tasks/get every `poll_interval` s; every tool call that appears
+        in the growing history is handed to `on_progress` (live status). Returns the final Task."""
+        async with self._session(timeout=self.timeout) as s:
+            r = await s.post(self.base_url, json=_message_send_payload(text, blocking=False))
+            r.raise_for_status()
+            result = _unwrap(r.json())
+            task_id = result.get("id")
+            seen = 0
+            deadline = time.monotonic() + timeout
+            while True:
+                events = history_to_events(result)
+                tools = [e for e in events if e["type"] == "tool"]
+                for e in tools[seen:]:
+                    if on_progress:
+                        await on_progress(e)
+                seen = len(tools)
+                state = (result.get("status") or {}).get("state")
+                if state in TERMINAL_STATES or not task_id:
+                    return result
+                if time.monotonic() > deadline:
+                    raise A2AError(f"agent task {task_id} still {state!r} after {timeout:.0f}s")
+                await asyncio.sleep(poll_interval)
+                r = await s.post(self.base_url, json={"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "tasks/get", "params": {"id": task_id}})
+                r.raise_for_status()
+                result = _unwrap(r.json())
 
     def _session(self, timeout: float):
         if self._client is not None:

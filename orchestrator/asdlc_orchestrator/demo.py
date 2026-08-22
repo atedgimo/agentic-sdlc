@@ -1,0 +1,105 @@
+"""Demo backend for the live UI and its browser tests: the REAL orchestrator engine, API,
+SSE and HITL — but the agents are canned results replayed with small delays, so the
+board animates deterministically without a cluster, a model or a cent.
+
+    uv run python -m asdlc_orchestrator.demo            # :8080
+    DEMO_DELAY=0.3 DEMO_TESTING_FAIL_FIRST=1 SSE_DROP_EVERY=10 uv run python -m asdlc_orchestrator.demo
+
+Env: DEMO_DELAY (seconds per tool call, default 1.0), DEMO_TESTING_FAIL_FIRST (the first verify
+of each task fails once → shows the holding pattern), SSE_DROP_EVERY (close every SSE stream
+after N events → exercises the client's reconnect), DEMO_COST (cost ticker value, default 0.0421).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import uuid
+from typing import Any, Awaitable, Callable
+
+import uvicorn
+
+from . import tracing
+from .a2a import history_to_events
+from .canned import artifact_result, coder_result, testing_result
+from .app import create_app
+from .registry import Pipeline, load_pipeline
+from .service import Orchestrator
+from .store import MemoryRepository
+
+Progress = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+class DemoRouter:
+    """Hands out canned results per agent; the first `verify` of each task can fail once."""
+
+    def __init__(self, delay: float, testing_fail_first: bool) -> None:
+        self.delay = delay
+        self.testing_fail_first = testing_fail_first
+        self.seen_verify: dict[str, int] = {}
+        self.calls: list[tuple[str, str]] = []
+
+    def client(self, url: str) -> "DemoClient":
+        return DemoClient(self, url.rstrip("/").rsplit("/", 1)[-1])
+
+    def result_for(self, agent: str, text: str) -> dict[str, Any]:
+        if agent == "pdm":
+            return artifact_result("spec")
+        if agent == "architect":
+            return artifact_result("adr")
+        if agent == "techlead":
+            return artifact_result("plan")
+        if agent == "coder":
+            m = re.search(r"Work item (\w+):", text)  # the implement prompt names exactly one work item
+            item = "tests/test_sqrt.py" if m and m.group(1) == "T2" else "tests/test_power.py"
+            return coder_result(writes=["sample-project/calc.py", f"sample-project/{item}"])
+        if agent == "testing":
+            key = text[:200]
+            n = self.seen_verify.get(key, 0)
+            self.seen_verify[key] = n + 1
+            if self.testing_fail_first and n == 0 and "Work item" in text:
+                return testing_result(pytest_passed=False, verdict="fail", feedback="sqrt(-1) must raise ValueError, not return nan")
+            return testing_result()
+        return testing_result()
+
+
+class DemoClient:
+    def __init__(self, router: DemoRouter, agent: str) -> None:
+        self.router, self.agent = router, agent
+
+    async def send_task(self, text: str, blocking: bool = True) -> dict[str, Any]:
+        return await self.send_task_live(text, None)
+
+    async def send_task_live(self, text: str, on_progress: Progress | None) -> dict[str, Any]:
+        self.router.calls.append((self.agent, text))
+        result = self.router.result_for(self.agent, text)
+        for e in history_to_events(result):
+            if e["type"] == "tool":
+                await asyncio.sleep(self.router.delay)
+                if on_progress:
+                    await on_progress(e)
+        await asyncio.sleep(self.router.delay)
+        return result
+
+
+def build_demo_app(delay: float | None = None, testing_fail_first: bool | None = None, pipeline: Pipeline | None = None):
+    delay = float(os.environ.get("DEMO_DELAY", "1.0")) if delay is None else delay
+    fail_first = (os.environ.get("DEMO_TESTING_FAIL_FIRST", "1") == "1") if testing_fail_first is None else testing_fail_first
+    os.environ.setdefault("DEMO_COST", "0.0421")
+    os.environ.setdefault("LANGFUSE_PUBLIC_URL", "http://langfuse.example/")
+    if not tracing.configured():  # no Langfuse in the demo: still mint trace ids so "View trace" links render
+        tracing.current_trace_id = lambda: uuid.uuid4().hex  # type: ignore[assignment]
+    router = DemoRouter(delay, fail_first)
+    orch = Orchestrator(MemoryRepository(), pipeline or load_pipeline(), client_factory=router.client, retry_backoff=0.0)
+    app = create_app(orch)
+    app.state.demo_router = router
+    return app
+
+
+def main() -> None:
+    uvicorn.run(build_demo_app(), host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8080")), log_level="info")
+
+
+if __name__ == "__main__":
+    main()

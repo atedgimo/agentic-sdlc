@@ -1,0 +1,21 @@
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # The board talks to the orchestrator through this prefix only (same origin, no CORS).
+    location /api/ {
+        proxy_pass ${ORCHESTRATOR_URL}/;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        # SSE: no buffering, no caching, and a long read timeout (the stream sends a keepalive every 15 s)
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+    }
+
+    location / {
+        try_files $uri /index.html;
+    }
+}

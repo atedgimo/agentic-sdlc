@@ -6,6 +6,10 @@
     GET  /tasks?state=             newest first (optional state filter)
     GET  /tasks/{id}               full record: cursor, attempts (step, gate, verdict, artifact…), artifacts, pending, decisions
     POST /tasks/{id}/decision      {decision: approve|changes|cancel|retry, comment?} — HITL
+    GET  /events                   SSE: `snapshot` (all tasks) then `task` / `status` events; honours Last-Event-ID (replay),
+                                   keepalive comment every SSE_KEEPALIVE_SECONDS (15); SSE_DROP_EVERY=N closes the stream after N events (demo)
+    GET  /cost?since=<iso>         {"usd", "since", "source": langfuse|demo|unavailable} — Langfuse's own cost metric, cached 30 s
+    GET  /config                   langfuse public URL/project, declared pipelines (for the UI)
     GET  /agents                   declared graph + live agent cards
     GET  /healthz · GET /          small built-in UI (static/index.html); /docs = OpenAPI
 """
@@ -13,18 +17,22 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import __version__, tracing
 from .a2a import A2AClient
+from .cost import cost_since
+from .events import sse
 from .markdown import parse_feature_markdown
 from .models import FeatureRequest, Task, TaskSpec, TaskState
 from .registry import load_pipeline
@@ -134,6 +142,71 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             out.append(entry)
         return {"agents": out, "pipelines": {n: [s.model_dump() for s in steps] for n, steps in orch.pipeline.pipelines.items()},
                 "pipeline": [s.model_dump() for s in orch.pipeline.steps]}
+
+    @app.get("/events")
+    async def events(request: Request) -> StreamingResponse:
+        """Server-Sent Events. The first frame is a `snapshot` of every task (its id = the hub's latest event id, so a
+        reconnecting browser resumes from there); then one frame per hub event. Replays from Last-Event-ID."""
+        last_id = request.headers.get("last-event-id") or request.query_params.get("lastEventId") or ""
+        drop_every = int(os.environ.get("SSE_DROP_EVERY", "0") or 0)
+        keepalive = float(os.environ.get("SSE_KEEPALIVE_SECONDS", "15") or 15)
+
+        async def gen():
+            q = orch.hub.subscribe()
+            sent = 0
+            last_sent = int(last_id) if last_id.isdigit() else orch.hub.latest_id
+            try:
+                yield "retry: 1000\n\n"  # browsers wait this long before reconnecting (default ≈3 s)
+                tasks = await orch.repo.list()
+                yield sse("snapshot", json.dumps({"tasks": [t.model_dump(mode="json") for t in tasks]}), orch.hub.latest_id)
+                if last_id.isdigit():
+                    for ev in orch.hub.replay(int(last_id)):
+                        if drop_every and sent >= drop_every:
+                            break
+                        yield sse(ev["type"], json.dumps(ev), ev["id"])
+                        last_sent, sent = ev["id"], sent + 1
+                while not (drop_every and sent >= drop_every):
+                    if await request.is_disconnected():
+                        return
+                    try:
+                        ev = await asyncio.wait_for(q.get(), timeout=keepalive)
+                    except asyncio.TimeoutError:
+                        yield ": keepalive\n\n"
+                        continue
+                    if ev["id"] <= last_sent:  # already replayed
+                        continue
+                    yield sse(ev["type"], json.dumps(ev), ev["id"])
+                    last_sent, sent = ev["id"], sent + 1
+                log.info("SSE_DROP_EVERY=%d reached — closing the stream on purpose", drop_every)
+            finally:
+                orch.hub.unsubscribe(q)
+
+        return StreamingResponse(gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/cost")
+    async def cost(since: str | None = None) -> dict[str, Any]:
+        try:
+            since_dt = (datetime.fromisoformat(since.replace("Z", "+00:00")) if since
+                        else datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="since must be an ISO-8601 timestamp")
+        if since_dt.tzinfo is None:
+            since_dt = since_dt.replace(tzinfo=timezone.utc)
+        usd, source = await cost_since(since_dt)
+        return {"usd": usd, "since": since_dt.isoformat(), "source": source}
+
+    @app.get("/config")
+    async def config() -> dict[str, Any]:
+        return {
+            "langfuse_public_url": (os.environ.get("LANGFUSE_PUBLIC_URL") or os.environ.get("LANGFUSE_BASE_URL") or "").rstrip("/"),
+            "langfuse_project": os.environ.get("LANGFUSE_PROJECT", "asdlc"),
+            "version": __version__,
+            "agents": list(orch.pipeline.agents),
+            "pipelines": {n: [{"step": s.step, "agent": s.agent, "gate": s.gate, "max_loops": s.max_loops, "approval": s.approval,
+                               "per_work_item": s.per_work_item, "artifact_kind": s.artifact_kind}
+                              for s in steps] for n, steps in orch.pipeline.pipelines.items()},
+        }
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def ui() -> str:
