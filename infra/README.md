@@ -112,6 +112,16 @@ infra/
 
 ## Step 2 — Coder agent + ToolServer (kmcp)
 
+> **Harness decision (recorded 2026-08-22).** The Coder runs on **no external coding harness**: it is a kagent
+> `Declarative` Agent (kagent's ADK-based runtime: LLM + system prompt + MCP tools) over our kmcp-built ToolServer
+> (`list_files`, `read_file`, `write_file`, `run_pytest`, `git_commit`, confined to `/workspace`). The brief's
+> recommended starting point was mini-SWE-agent; we started with the simpler custom loop because the A2A bridges for
+> the candidate harnesses are not native in kagent and the pipeline needed a working Coder first. The "narrow decision
+> space" therefore comes from the tool surface, the Tech Lead's `files_allowed`, the orchestrator's deterministic gates
+> and the HITL pauses — not from a harness permission model. Swapping in mini-SWE-agent later is contained: a new
+> Coder A2A wrapper that reports its actions as the same tool events; the gates, the board and the git-backed
+> workspace (brief step 11, the natural moment for it) stay unchanged.
+
 ```
 make coder-task ─► kagent CLI ─► controller (A2A) ─► Agent "coder" pod (Gemini)
                                                        │ MCP streamable-http  http://toolserver.kagent.svc:3000/mcp
