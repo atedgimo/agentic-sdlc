@@ -183,6 +183,36 @@ coder-task: ## Give the Coder one task (TASK="..." to override) — the step-2 e
 
 coder-up: kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-deploy workspace-reset coder-apply coder-task ## Everything for step 2, in order
 
+##@ Langfuse (step 3): self-hosted tracing on the same k3s
+
+LF_NS ?= langfuse
+
+langfuse-install: ## cert-manager + clickhouse-operator + Secret + Langfuse chart 2.0.0 (dev mode); bounded waits
+	@$(SCRIPTS)/langfuse-install.sh
+
+langfuse-status: ## Pods, PVCs and ClickHouse CRs in the langfuse namespace + node usage
+	@$(KUBECTL) -n $(LF_NS) get pods
+	@echo; $(KUBECTL) -n $(LF_NS) get pvc
+	@echo; $(KUBECTL) -n $(LF_NS) get clickhouseclusters,keeperclusters 2>/dev/null || true
+	@echo; $(KUBECTL) top nodes 2>/dev/null || true
+
+langfuse-url: ## Print the Langfuse UI address (NodePort 30300) and the login user
+	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300   (user: $$(grep '^LANGFUSE_INIT_USER_EMAIL=' .env | cut -d= -f2), password in .env)"
+
+langfuse-uninstall: ## Remove the Langfuse release + its PVCs (keeps cert-manager and the operator; asks first)
+	@read -p "Uninstall Langfuse and DELETE its data (PVCs) in namespace $(LF_NS)? [y/N] " a; \
+	 if [ "$$a" = "y" ]; then $(HELM) -n $(LF_NS) uninstall langfuse || true; $(KUBECTL) -n $(LF_NS) delete pvc --all; $(KUBECTL) -n $(LF_NS) delete secret langfuse; echo "removed"; else echo "aborted"; fi
+
+langfuse-otel: ## Wire the Coder pod's OpenTelemetry export into Langfuse (Secret + agent restart)
+	@$(SCRIPTS)/langfuse-otel-secret.sh
+	@$(MAKE) coder-apply
+	@$(KUBECTL) -n $(NS) rollout restart deploy/coder >/dev/null && $(KUBECTL) -n $(NS) rollout status deploy/coder --timeout=180s
+
+trace-test: ## Run one Coder task through experiments/trace_coder.py (@observe) and print the Langfuse trace URL
+	@cd experiments && uv run python trace_coder.py
+
+langfuse-up: langfuse-install langfuse-otel trace-test ## Everything for step 3, in order
+
 ##@ Lifecycle
 
 up: check-tools vm-create k3s-install kubeconfig kagent-cli kagent-install apply smoke-test ## Everything: VM → k3s+Cilium → kubeconfig → kagent → agent → smoke test
@@ -199,4 +229,5 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         kagent-cli kagent-install kagent-uninstall kagent-status dashboard ui-url \
         apply apply-openrouter smoke-test up down nuke \
         kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-manifest toolserver-deploy \
-        toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up
+        toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up \
+        langfuse-install langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up
