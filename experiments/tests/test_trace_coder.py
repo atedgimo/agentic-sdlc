@@ -5,7 +5,7 @@ from pathlib import Path
 
 import trace_coder as tc
 
-FIXTURE = Path(__file__).parent / "fixtures" / "a2a_task.json"
+FIXTURE = Path(__file__).resolve().parents[2] / "orchestrator" / "tests" / "fixtures" / "a2a_task.json"
 
 
 def load() -> dict:

@@ -1,0 +1,18 @@
+# kubectl apply -k orchestrator   (make orch-deploy)
+# Lives at the project root (not k8s/) only because kustomize refuses to read
+# files outside its directory and the ConfigMap is generated from config/pipeline.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: asdlc
+resources:
+  - k8s/namespace.yaml
+  - k8s/pvc.yaml
+  - k8s/deployment.yaml
+  - k8s/service.yaml
+  - k8s/nodeport.yaml
+configMapGenerator:
+  - name: orchestrator-pipeline
+    files:
+      - pipeline.yaml=config/pipeline.yaml
+generatorOptions:
+  disableNameSuffixHash: true   # stable name so the Deployment can reference it; a restart picks up changes

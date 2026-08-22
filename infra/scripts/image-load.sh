@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# toolserver-load.sh — put a locally built image into the k3s node (no registry).
+# image-load.sh — put a locally built image into the k3s node (no registry yet).
 #
-#   IMAGE   image:tag to load (default asdlc/toolserver:dev)
+#   IMAGE=asdlc/toolserver:dev   infra/scripts/image-load.sh     (make toolserver-load)
+#   IMAGE=asdlc/orchestrator:dev infra/scripts/image-load.sh     (make orch-load)
 #
 #   docker save  →  multipass transfer  →  sudo k3s ctr images import
 #
-# The MCPServer manifest uses imagePullPolicy: Never, so the node must hold the
-# image. Re-run after every `make toolserver-build`. A registry replaces this in
-# the CI/CD step.
+# Manifests use imagePullPolicy: Never, so the node must hold the image; re-run
+# after every build. A registry replaces this in the CI/CD step.
 # -----------------------------------------------------------------------------
 . "$(dirname "$0")/lib.sh"
 need docker; need multipass
 require_vm
-IMAGE="${IMAGE:-asdlc/toolserver:dev}"
+[ -n "${IMAGE:-}" ] || die "IMAGE=<name:tag> is required (e.g. IMAGE=asdlc/orchestrator:dev)"
 TAR="${TMPDIR:-/tmp}/$(echo "$IMAGE" | tr '/:' '__').tar"
 
-docker image inspect "$IMAGE" >/dev/null 2>&1 || die "image '$IMAGE' not found locally — run 'make toolserver-build'"
+docker image inspect "$IMAGE" >/dev/null 2>&1 || die "image '$IMAGE' not found locally — build it first"
 log "Saving $IMAGE → $TAR"
 docker save "$IMAGE" -o "$TAR"
 ok "$(du -h "$TAR" | cut -f1) tarball"

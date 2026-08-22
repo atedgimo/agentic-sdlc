@@ -25,7 +25,6 @@ import json
 import os
 import sys
 import time
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -38,116 +37,15 @@ DEFAULT_A2A_URL = "http://192.168.252.3:30083/api/a2a/kagent/coder/"
 REPO_ENV = Path(__file__).resolve().parent.parent / ".env"
 
 
-# ---------------------------------------------------------------------------
-# Pure mapping: A2A task → list of events (unit-tested, no network, no Langfuse)
-# ---------------------------------------------------------------------------
-def history_to_events(task: dict[str, Any]) -> list[dict[str, Any]]:
-    """Turn an A2A Task's `history` into an ordered list of events.
-
-    Event shapes:
-      {"type": "user",  "text": str}
-      {"type": "llm",   "turn": int, "usage": {...} | None, "text": str | None,
-                        "calls": [{"id", "name", "args"}]}
-      {"type": "tool",  "id": str, "name": str, "args": dict, "response": Any}
-    Tool responses are paired with their call by id (falling back to name order).
-    """
-    events: list[dict[str, Any]] = []
-    pending: dict[str, dict[str, Any]] = {}
-    turn = 0
-    seen_user = False
-    for msg in task.get("history", []):
-        role = msg.get("role")
-        parts = msg.get("parts", [])
-        if role == "user":
-            text = " ".join(p.get("text", "") for p in parts if p.get("kind") == "text").strip()
-            if text and not seen_user:  # kagent echoes the user message twice
-                events.append({"type": "user", "text": text})
-                seen_user = True
-            continue
-        if role != "agent":
-            continue
-        meta = msg.get("metadata") or {}
-        usage = _usage(meta.get("kagent_usage_metadata"))
-        calls, responses, texts = [], [], []
-        for p in parts:
-            ktype = (p.get("metadata") or {}).get("kagent_type")
-            if p.get("kind") == "data" and ktype == "function_call":
-                d = p["data"]
-                calls.append({"id": d.get("id"), "name": d.get("name"), "args": d.get("args", {})})
-            elif p.get("kind") == "data" and ktype == "function_response":
-                responses.append(p["data"])
-            elif p.get("kind") == "text" and p.get("text"):
-                texts.append(p["text"])
-        if calls or texts:
-            turn += 1
-            events.append({"type": "llm", "turn": turn, "usage": usage, "text": "\n".join(texts) or None, "calls": calls})
-            for c in calls:
-                ev = {"type": "tool", "id": c["id"], "name": c["name"], "args": c["args"], "response": None}
-                pending[c["id"] or f"{c['name']}#{len(pending)}"] = ev
-                events.append(ev)
-        for r in responses:
-            key = r.get("id")
-            ev = pending.pop(key, None) if key in pending else None
-            if ev is None:  # fall back: first unanswered call with the same name
-                for k, v in list(pending.items()):
-                    if v["name"] == r.get("name") and v["response"] is None:
-                        ev = pending.pop(k)
-                        break
-            if ev is not None:
-                ev["response"] = r.get("response")
-    return events
+# The A2A client and the history→events mapping live in the orchestrator package (step 4).
+from asdlc_orchestrator.a2a import final_text, history_to_events, send_task_sync, summarize  # noqa: E402
+from asdlc_orchestrator.tracing import record_events  # noqa: E402
 
 
-def _usage(u: dict[str, Any] | None) -> dict[str, int] | None:
-    if not u:
-        return None
-    out = {"input": int(u.get("promptTokenCount", 0)), "output": int(u.get("candidatesTokenCount", 0)),
-           "total": int(u.get("totalTokenCount", 0))}
-    if u.get("thoughtsTokenCount"):
-        out["reasoning"] = int(u["thoughtsTokenCount"])
-    return out
-
-
-def final_text(task: dict[str, Any]) -> str:
-    texts = [p.get("text", "") for m in task.get("history", []) if m.get("role") == "agent"
-             for p in m.get("parts", []) if p.get("kind") == "text" and p.get("text")]
-    return texts[-1] if texts else ""
-
-
-def summarize(events: list[dict[str, Any]]) -> dict[str, Any]:
-    llm = [e for e in events if e["type"] == "llm"]
-    tools = [e for e in events if e["type"] == "tool"]
-    usage = {"input": 0, "output": 0, "total": 0}
-    for e in llm:
-        for k in usage:
-            usage[k] += (e["usage"] or {}).get(k, 0)
-    return {"llm_turns": len(llm), "tool_calls": len(tools),
-            "tools": sorted({t["name"] for t in tools}), "usage": usage}
-
-
-# ---------------------------------------------------------------------------
-# A2A client
-# ---------------------------------------------------------------------------
 def send_task(url: str, text: str, timeout: float = 300.0) -> dict[str, Any]:
-    import httpx
-
-    payload = {
-        "jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "message/send",
-        "params": {"message": {"role": "user", "kind": "message", "messageId": str(uuid.uuid4()),
-                               "parts": [{"kind": "text", "text": text}]},
-                   "configuration": {"blocking": True}},
-    }
-    r = httpx.post(url, json=payload, timeout=timeout)
-    r.raise_for_status()
-    body = r.json()
-    if "error" in body:
-        raise RuntimeError(f"A2A error: {body['error']}")
-    return body["result"]
+    return send_task_sync(url, text, timeout)
 
 
-# ---------------------------------------------------------------------------
-# Langfuse recording
-# ---------------------------------------------------------------------------
 def load_repo_env() -> None:
     """Populate LANGFUSE_* from the repo's .env when not already in the environment."""
     if not REPO_ENV.exists():
@@ -157,30 +55,6 @@ def load_repo_env() -> None:
             k, v = line.split("=", 1)
             if k.strip().startswith("LANGFUSE_") and v.strip() and not os.environ.get(k.strip()):
                 os.environ[k.strip()] = v.strip()
-
-
-def record(events: list[dict[str, Any]], model: str) -> None:
-    """Create child observations for the current trace from the event list."""
-    from langfuse import get_client
-
-    lf = get_client()
-    for e in events:
-        if e["type"] == "llm":
-            name = f"llm-turn #{e['turn']}" + (" (final)" if e["text"] and not e["calls"] else "")
-            with _obs(lf, "generation", name, model=model) as g:
-                g.update(input={"tool_calls_requested": [c["name"] for c in e["calls"]]} if e["calls"] else None,
-                         output=e["text"] or {"function_calls": e["calls"]},
-                         usage_details=e["usage"] or None)
-        elif e["type"] == "tool":
-            with _obs(lf, "tool", e["name"]) as t:
-                t.update(input=e["args"], output=e["response"])
-
-
-def _obs(lf, as_type: str, name: str, **kw):
-    try:
-        return lf.start_as_current_observation(as_type=as_type, name=name, **kw)
-    except (ValueError, TypeError):  # older SDK without the "tool" type
-        return lf.start_as_current_observation(as_type="span", name=name)
 
 
 def run_traced(task_text: str, url: str | None, fixture: str | None, model: str) -> dict[str, Any]:
@@ -193,7 +67,7 @@ def run_traced(task_text: str, url: str | None, fixture: str | None, model: str)
         task = json.loads(Path(fixture).read_text())["result"] if fixture else send_task(url, task_text)
         elapsed = round(time.time() - t0, 2)
         events = history_to_events(task)
-        record(events, model)
+        record_events(events, model)
         out = final_text(task)
         summary = summarize(events) | {"state": task.get("status", {}).get("state"), "seconds": elapsed,
                                        "trace_id": lf.get_current_trace_id()}

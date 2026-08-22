@@ -1,4 +1,4 @@
-# ASDLC infrastructure — steps 1–3
+# ASDLC infrastructure — steps 1–4
 
 Local Kubernetes for the agentic-SDLC project: a Multipass VM running **k3s + Cilium**, with
 **kagent** installed via Helm, one `ModelConfig` and one smoke-test `Agent`.
@@ -40,6 +40,7 @@ cp .env.example .env          # fill GOOGLE_API_KEY (and optionally OPENROUTER_A
 make up                       # step 1: ≈ 5–10 min on first run (image pulls)
 make coder-up                 # step 2: ToolServer (kmcp) + Coder agent + one coding task
 make langfuse-up              # step 3: self-hosted Langfuse + OTel wiring + one traced task
+make orch-up                  # step 4: orchestrator Deployment + one task through it
 ```
 
 `make up` runs, in order — each target is idempotent and can be run alone:
@@ -126,7 +127,7 @@ kagent; kagent also exposes every agent *as* an MCP server on the controller's `
 | Target | What it does |
 |---|---|
 | `kmcp-cli` | installs `kmcp` into `/opt/homebrew/bin` (no sudo) |
-| `toolserver-test` / `-build` / `-load` / `-deploy` | host tests → `kmcp build` → image into k3s (no registry) → `kubectl apply -k toolserver/k8s` |
+| `toolserver-test` / `-build` / `-load` / `-deploy` | host tests → `kmcp build` → image into k3s via `infra/scripts/image-load.sh` (no registry) → `kubectl apply -k toolserver/k8s` |
 | `toolserver-manifest` | regenerates `toolserver/k8s/base/mcpserver.yaml` with `kmcp deploy --dry-run` |
 | `workspace-reset` / `-shell` / `-pytest` | seed, inspect, or test `/workspace/sample-project` inside the ToolServer pod |
 | `coder-apply` | `agents/coder/agent.yaml` — Agent with `tools: [{type: McpServer, mcpServer: {name: toolserver, kind: MCPServer}}]` |
@@ -217,6 +218,57 @@ trace: http://192.168.252.3:30300/project/asdlc/traces/014b6a35aa3c0bbcce4139628
 ```
 Pod-side export after the path fix: 0 failed batches per run. Node usage with kagent + Langfuse idle: ≈7.1 GiB / 11 GiB
 (`kubectl top nodes` 59 %), 0.8 CPU. PVCs: ClickHouse 5Gi, keeper 1Gi, postgres 1Gi, valkey 1Gi, seaweedfs 2Gi (nominal).
+
+## Step 4 — Orchestrator (separate Deployment) driving the Coder over A2A
+
+```
+make orch-task ─► http://<vm-ip>:30084  POST /tasks ─► orchestrator (ns asdlc, FastAPI, no LLM)
+                                                         │ state machine queued → running → completed | failed, attempts[]
+                                                         │ JSON snapshot on PVC /state (Postgres in step 5)
+                                                         │ declared graph: orchestrator/config/pipeline.yaml (ConfigMap)
+                                                         ▼ A2A message/send + W3C traceparent
+                                   kagent-controller ─► coder pod ─► toolserver / workspace
+```
+
+The brief's central component: it **holds the state and invokes agents; agents never call each other**. It is a
+deterministic Python service ([`../orchestrator/`](../orchestrator/README.md)), built with a hand-written Dockerfile,
+loaded into the node like the ToolServer, deployed with `kubectl apply -k orchestrator`.
+
+| Target | What it does |
+|---|---|
+| `orch-test` | offline tests (FakeA2A over a real A2A fixture): state machine, persistence, API |
+| `orch-build` / `orch-load` / `orch-deploy` | image → node → Secret `langfuse-keys` + kustomize apply + rollout wait + `/healthz` |
+| `orch-task GOAL="…"` | `POST /tasks`, poll every 2 s (≤ 5 min), print state/summary/report/trace URL |
+| `orch-status` / `orch-logs` / `orch-url` / `orch-redeploy` | the usual |
+| `orch-up` | all of the above |
+
+**One trace across three services.** The orchestrator wraps each task in a Langfuse trace and its (httpx-instrumented)
+A2A call carries `traceparent`; the kagent controller forwards it to the agent pod. Result for one task: spans from
+`orchestrator`, `kagent-controller` and `coder` in the same trace (15 + 15 + 70 observations, 17 generations with
+token usage) — see the baseline. The orchestrator's own observations (generation per model turn, tool per call) are
+built from the A2A history, so they exist even if an agent's pod-side export is off.
+
+Things learned:
+- kustomize cannot read files outside its directory → `orchestrator/kustomization.yaml` sits at the project root so
+  the ConfigMap can be generated from `config/pipeline.yaml` (`disableNameSuffixHash` keeps the name stable).
+- `Recreate` strategy because the state PVC is ReadWriteOnce; readiness on `/healthz`.
+- Langfuse keys reach our components as Secret `asdlc/langfuse-keys` (`infra/scripts/langfuse-keys-secret.sh`), which
+  also carries `LANGFUSE_PUBLIC_URL` so `task.trace_url` is clickable from the Mac.
+
+### Step-4 baseline (2026-08-22)
+
+```
+$ make orch-task
+  ✔ task 0d91f855edb5 accepted
+  state      : completed
+  attempt    : #1 agent=coder a2a=completed seconds=9.45
+  summary    : llm_turns=8 tool_calls=7 tokens=18126
+  trace      : http://192.168.252.3:30300/project/asdlc/traces/b4eb386f…
+  report     : Files changed: sample-project/calc.py — added multiply(); divide() raises ValueError on b == 0.
+               Final pytest summary: 5 passed. Git commit id: 1998906
+```
+Unknown agent → `failed` with `unknown agent 'nope' (not in the declared pipeline)`; pod restart keeps the tasks
+(PVC snapshot); `make workspace-pytest` → 5 passed with the Coder's commit; orchestrator pod ≈ 60 MiB.
 
 ## Troubleshooting
 

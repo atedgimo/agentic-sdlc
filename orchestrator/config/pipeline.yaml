@@ -1,0 +1,10 @@
+# The declared relationship graph of the ASDLC system (step 4: one agent, one step).
+# Agents never call each other; the orchestrator walks `pipeline` and invokes each
+# agent over A2A. Mounted as a ConfigMap at /config/pipeline.yaml in-cluster.
+# Local override: CODER_A2A_URL=http://<vm-ip>:30083/api/a2a/kagent/coder/
+agents:
+  coder:
+    a2a_url: http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/kagent/coder/
+pipeline:
+  - step: implement
+    agent: coder

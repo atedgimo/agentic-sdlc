@@ -1,0 +1,59 @@
+# The orchestrator: one replica (single in-process task runner in step 4), non-root,
+# image loaded into the node (make orch-load) hence imagePullPolicy Never.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orchestrator
+  labels: { app: orchestrator }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }          # the state PVC is ReadWriteOnce
+  selector:
+    matchLabels: { app: orchestrator }
+  template:
+    metadata:
+      labels: { app: orchestrator }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: orchestrator
+          image: asdlc/orchestrator:dev
+          imagePullPolicy: Never
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: STATE_PATH,     value: /state/tasks.json }
+            - { name: PIPELINE_PATH,  value: /config/pipeline.yaml }
+            - { name: CODER_MODEL,    value: gemini-3.5-flash-lite }
+            - { name: OTEL_SERVICE_NAME, value: orchestrator }
+            # Langfuse: keys from Secret langfuse-keys (infra/scripts/langfuse-keys-secret.sh); optional so the
+            # service still runs without tracing.
+            - { name: LANGFUSE_BASE_URL,  value: http://langfuse-web.langfuse.svc.cluster.local:3000 }
+            - name: LANGFUSE_PUBLIC_URL   # what humans click: the NodePort address (set by the deploy script if known)
+              valueFrom: { secretKeyRef: { name: langfuse-keys, key: LANGFUSE_PUBLIC_URL, optional: true } }
+            - name: LANGFUSE_PUBLIC_KEY
+              valueFrom: { secretKeyRef: { name: langfuse-keys, key: LANGFUSE_PUBLIC_KEY, optional: true } }
+            - name: LANGFUSE_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: langfuse-keys, key: LANGFUSE_SECRET_KEY, optional: true } }
+          volumeMounts:
+            - { name: state,  mountPath: /state }
+            - { name: config, mountPath: /config, readOnly: true }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { memory: 512Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+      volumes:
+        - name: state
+          persistentVolumeClaim: { claimName: orchestrator-state }
+        - name: config
+          configMap: { name: orchestrator-pipeline }
