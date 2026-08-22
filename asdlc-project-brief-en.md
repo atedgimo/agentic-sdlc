@@ -84,6 +84,55 @@ Unlike the other four, the Coder agent benefits from a dedicated coding harness 
 - Two evaluator layers: **code evaluators** (deterministic, no LLM — pytest pass/fail, JSON valid) + **LLM-as-judge** (semantic — does the code match the spec's intent)
 - **Important**: Langfuse **Cloud (free tier)** is recommended over self-hosted for the first stage — self-hosted requires Postgres+ClickHouse+Redis+S3, and ClickHouse alone needs ~3 nodes/2CPU/8GB each even at minimum. Self-hosting (single-replica, dev-mode) is worth doing as a separate learning chapter later, not as the default
 
+## Evaluation and Dataset
+The Langfuse section above names datasets and two evaluator layers; this is the concrete step.
+- **What a dataset item is**: an input the pipeline (or one agent) receives plus the golden expectation for it. Three
+  dataset families, because the agents have different contracts:
+  - **Per-agent**: PDM — feature request → spec (golden: required stories/criteria present, constraints preserved);
+    Architect — spec → ADR (golden: ≥2 options, the decision respects the constraints); Tech Lead — ADR → plan
+    (golden: bounded work items with `files_allowed` + checkable criteria); Coder — one work item on a known
+    project state → a change that makes the item's tests pass without leaving scope; Testing — a project with a
+    planted bug → verdict `fail` naming it, and a clean project → `pass` (no false "unauthorized files")
+  - **End-to-end**: a feature request on a known project state → the run completes within N loops, the final tests
+    pass, cost and attempts stay under a budget
+  - **Regression**: every real incident becomes an item (e.g. the Architect answering without `write_file`, Testing
+    judging scope from the tree, the Coder ending without a final text) — the dataset grows from what actually broke
+- **Evaluators**: **code evaluators** first (deterministic, no LLM — schema valid, gate passed, pytest result, writes
+  within `files_allowed`, loops used, tokens/cost, seconds), then **LLM-as-judge** only where semantics matter (does
+  the spec capture the request's intent, is the ADR's decision justified against the constraints, is
+  `feedback_for_coder` actionable)
+- **How it runs**: scripts under `experiments/` using the Langfuse Python SDK (`run_experiment` over a dataset, scores
+  written back to Langfuse and compared between runs); against the orchestrator's **demo backend** (deterministic, no
+  model — proves the harness) and against the cluster (real agents — proves the prompts). The scores and thresholds are
+  what the CI/CD eval gate enforces later
+- **Open questions**: how many items make a representative set (start small: ~10 per agent family, ~3 end-to-end);
+  what the golden output is for a non-deterministic Coder (the item's tests are the oracle, not a golden diff); how to
+  keep the dataset's project states reproducible (a git ref per item — see the next section)
+
+## Git-Backed Workspace
+Today the agents work on a PVC seeded from the sample project; `git_commit` commits locally and nothing leaves the VM,
+so files from earlier features accumulate (Testing once flagged them as "unauthorized files created") and there is no PR.
+- **Target**: each task starts by **cloning the target repo from GitHub** (a dedicated sample repo, not this monorepo)
+  into a per-task working directory on a branch `asdlc/<task-id>`; **every change is pushed** — `git_commit` commits
+  *and* pushes to that branch; Testing verifies the branch at the commit the Coder reports (clone/fetch, never a shared
+  tree); when the task completes the orchestrator opens a **pull request** (or the branch is left pushed for a human);
+  a rejected task deletes or keeps its branch by policy
+- **Tools**: `git_clone` (or clone at task start by the orchestrator/ToolServer), `git_commit` with push, a read-only
+  `git_diff`/`git_log` for Testing — so scope evidence comes from git, not from the prompt
+- **Credentials**: a deploy key or fine-grained PAT scoped to the sample repo, in a Kubernetes Secret mounted into the
+  ToolServer — never in an image or a prompt; `git_push` is a natural **HITL approval point** (kagent's
+  `requireApproval`) when pushing to a protected branch
+- **Why**: a real SDLC loop (branch → PR → review → CI on the PR), a clean reproducible start per task, and the inlet
+  for the CI/CD step: the deploy pipeline can act on PRs the agents open
+- **Decisions to make**: one branch per task vs. per work item; squash on completion; what the dataset step stores as
+  a project state (a git ref); whether Testing gets its own clone (isolation) or fetches into the Coder's
+
+## UI v2 — from a Mockup
+After step 8 the user provides a mockup; the board is redesigned against it. The data contract stays (SSE
+`snapshot`/`task`/`status` events, `/tasks`, `/features`, decisions, `/cost`, trace links) so the orchestrator is
+untouched; the Playwright flows (SSE without reload, approve/changes/reject, reconnect, holding pattern, cost, trace
+links) are the acceptance tests for the new layout.
+
 ## CI/CD — Two Separate Runner Layers
 1. **Eval Gate (regular cloud runner, doesn't need the cluster)**: `langfuse/experiment-action` runs on every PR — checks agent logic (prompts/orchestration code) against a dataset, blocks merge if the score drops below a threshold, comments on the PR with the result
 2. **Deploy (self-hosted runner inside the local network)**: after the eval gate is green → build image → push to registry (cloud runner) → `helm upgrade`/`kubectl apply` via a self-hosted runner running inside the VM/local network (required because GitHub cloud runners can't reach the local cluster)
@@ -103,8 +152,11 @@ Unlike the other four, the Coder agent benefits from a dedicated coding harness 
 6. Add PDM/Architect/Tech Lead — full pipeline, context-passing challenges across 5 agents
 7. Live UI (WebSocket/SSE, reads from Postgres/Langfuse) — shows the loop in real time
 8. Real HITL — full async approval gate
-9. CI/CD — eval gate + deploy pipeline as described above
-10. Unifying Helm chart into a single `helm install`
+9. UI v2 from a mockup — redesign the board against a mockup the user provides (see "UI v2 — from a Mockup")
+10. Evaluation and dataset — Langfuse datasets + experiments + evaluators (see "Evaluation and Dataset")
+11. Git-backed workspace — Coder and Testing clone the target repo from GitHub and push every change (see "Git-Backed Workspace")
+12. CI/CD — eval gate + deploy pipeline as described above (depends on 10 and 11)
+13. Unifying Helm chart into a single `helm install`
 
 ## Open Questions for Later Discussion
 - Evaluation dataset structure: how many "simple" tasks are representative, and what exactly is the golden output for each
