@@ -112,8 +112,11 @@ kagent-status: ## Pods, ModelConfigs and Agents in the kagent namespace
 	@$(KUBECTL) -n $(NS) get pods
 	@echo; $(KUBECTL) -n $(NS) get modelconfig,agent
 
-dashboard: ## Port-forward the kagent UI to http://localhost:8082 (Ctrl-C to stop)
+dashboard: ## Port-forward the kagent UI to http://localhost:8082 (Ctrl-C to stop) — or use `make ui-url`
 	@kagent dashboard
+
+ui-url: ## Print the stable kagent UI address (NodePort 30082 on the VM IP, no port-forward needed)
+	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30082"
 
 ##@ Agents
 
@@ -141,5 +144,5 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
 
 .PHONY: help check-tools vm-create vm-start vm-stop vm-shell vm-ip vm-destroy \
         k3s-install k3s-uninstall kubeconfig cluster-status hubble \
-        kagent-cli kagent-install kagent-uninstall kagent-status dashboard \
+        kagent-cli kagent-install kagent-uninstall kagent-status dashboard ui-url \
         apply apply-openrouter smoke-test up down nuke

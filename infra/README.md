@@ -50,11 +50,18 @@ make up                       # ≈ 5–10 min on first run (image pulls)
 | `kubeconfig` | copies the VM kubeconfig, rewrites IP + names → context `asdlc`, backs up and merges `~/.kube/config` |
 | `kagent-cli` | `brew install kagent` |
 | `kagent-install` | namespace, Secrets from `.env`, `helm upgrade --install` `kagent-crds` + `kagent` with [`kagent/values.yaml`](kagent/values.yaml) |
-| `apply` | `kubectl apply -f infra/k8s-manifests/` → `ModelConfig gemini-flash`, `Agent hello` |
+| `apply` | `kubectl apply -f infra/k8s-manifests/` → `ModelConfig gemini-flash`, `Agent hello`, UI NodePort |
 | `smoke-test` | `kagent invoke --agent hello` — **step 1 is done when this prints an answer** |
 
 Daily use: `make down` (stop VM, keep state) · `make vm-create` (resume) · `make kagent-status` ·
-`make dashboard` (UI on <http://localhost:8082>) · `make vm-shell` (kubectl/cilium inside the VM).
+`make ui-url` (kagent UI) · `make vm-shell` (kubectl/cilium inside the VM).
+
+### kagent UI
+
+The UI is reachable directly from the Mac at **`http://<vm-ip>:30082`** (`make ui-url` prints it) via the
+NodePort Service in [`k8s-manifests/ui-nodeport.yaml`](k8s-manifests/ui-nodeport.yaml) — no port-forward,
+survives restarts. If the VM IP changes, the port stays the same. Alternative: `make dashboard`
+(port-forward to <http://localhost:8082>, runs until Ctrl-C).
 
 ## Configuration
 
