@@ -147,7 +147,7 @@ toolserver-build: ## Build the ToolServer image with kmcp (Docker, linux/arm64)
 	@kmcp build --project-dir toolserver -t $(TOOLSERVER_IMAGE) --platform linux/arm64
 
 toolserver-load: ## Load the image into the k3s node (docker save → multipass transfer → ctr import)
-	@IMAGE=$(TOOLSERVER_IMAGE) $(SCRIPTS)/toolserver-load.sh
+	@IMAGE=$(TOOLSERVER_IMAGE) $(SCRIPTS)/image-load.sh
 
 toolserver-manifest: ## Regenerate toolserver/k8s/base/mcpserver.yaml with `kmcp deploy --dry-run`
 	@kmcp deploy --file toolserver/kmcp.yaml --image $(TOOLSERVER_IMAGE) --namespace $(NS) --transport http \
@@ -213,6 +213,45 @@ trace-test: ## Run one Coder task through experiments/trace_coder.py (@observe) 
 
 langfuse-up: langfuse-install langfuse-otel trace-test ## Everything for step 3, in order
 
+##@ Orchestrator (step 4): deterministic service driving agents over A2A
+
+ORCH_IMAGE ?= asdlc/orchestrator:dev
+ORCH_NS    ?= asdlc
+GOAL ?= make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.
+
+orch-test: ## Run the orchestrator's offline tests (FakeA2A on a real fixture; no cluster needed)
+	@cd orchestrator && uv run pytest -q
+
+orch-build: ## Build the orchestrator image (hand-written Dockerfile, linux/arm64)
+	@docker build --platform linux/arm64 -t $(ORCH_IMAGE) orchestrator
+
+orch-load: ## Load the orchestrator image into the k3s node
+	@IMAGE=$(ORCH_IMAGE) $(SCRIPTS)/image-load.sh
+
+orch-deploy: ## Secret langfuse-keys + kubectl apply -k orchestrator (ns asdlc); waits for the pod; shows /healthz
+	@$(SCRIPTS)/langfuse-keys-secret.sh
+	@$(KUBECTL) apply -k orchestrator
+	@$(KUBECTL) -n $(ORCH_NS) rollout status deploy/orchestrator --timeout=180s
+	@echo; curl -s -m 10 "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/healthz"; echo
+
+orch-redeploy: orch-build orch-load ## Rebuild, reload and restart the orchestrator
+	@$(KUBECTL) -n $(ORCH_NS) rollout restart deploy/orchestrator
+	@$(KUBECTL) -n $(ORCH_NS) rollout status deploy/orchestrator --timeout=180s
+
+orch-status: ## Pods, PVC and Services of the orchestrator
+	@$(KUBECTL) -n $(ORCH_NS) get pods,pvc,svc
+
+orch-logs: ## Last 50 log lines of the orchestrator
+	@$(KUBECTL) -n $(ORCH_NS) logs deploy/orchestrator --tail=50
+
+orch-url: ## Print the orchestrator API address (NodePort 30084)
+	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084"
+
+orch-task: ## Submit one task to the orchestrator and follow it (GOAL="..." PROJECT=… AGENT=…)
+	@GOAL="$(GOAL)" PROJECT="$(PROJECT)" AGENT="$(AGENT)" $(SCRIPTS)/orch-task.sh
+
+orch-up: orch-test orch-build orch-load orch-deploy workspace-reset orch-task ## Everything for step 4, in order
+
 ##@ Lifecycle
 
 up: check-tools vm-create k3s-install kubeconfig kagent-cli kagent-install apply smoke-test ## Everything: VM → k3s+Cilium → kubeconfig → kagent → agent → smoke test
@@ -230,4 +269,5 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         apply apply-openrouter smoke-test up down nuke \
         kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-manifest toolserver-deploy \
         toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up \
-        langfuse-install langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up
+        langfuse-install langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up \
+        orch-test orch-build orch-load orch-deploy orch-redeploy orch-status orch-logs orch-url orch-task orch-up

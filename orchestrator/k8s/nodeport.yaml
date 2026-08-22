@@ -1,0 +1,10 @@
+# Host access from the Mac: http://<vm-ip>:30084 (make orch-url / make orch-task)
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestrator-nodeport
+spec:
+  type: NodePort
+  selector: { app: orchestrator }
+  ports:
+    - { name: http, port: 8080, targetPort: http, nodePort: 30084 }

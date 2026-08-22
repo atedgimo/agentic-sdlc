@@ -1,0 +1,5 @@
+# Our own components (orchestrator now; Postgres + UI later) live here, separate from kagent's namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: asdlc
