@@ -415,6 +415,19 @@ plan ✔ (2 work items) → implement[0] ✔ → verify[0] **✘** (Testing caug
 kept the task. Tokens 202 k in / 11 k out on `gemini-2.5-flash` ≈ **$0.09**. One Langfuse trace for the whole feature
 (orchestrator + controller + agent spans).
 
+### Where to see the cost
+
+- **Google Cloud (Vertex AI):** Billing → *Reports*, filter **Project = asdlc-260822-bf60** and **Service = Vertex AI**; group by SKU to
+  see "Gemini 2.5 Flash … input/output tokens". Billing data lags a few hours. The remaining trial credit is on Billing →
+  *Overview* (credits). Direct link: `https://console.cloud.google.com/billing/017B04-AAA943-A65BA0/reports?project=asdlc-260822-bf60`.
+  Set a budget under Billing → *Budgets & alerts* (e.g. $5) — alerts only, GCP has no hard cap.
+- **Langfuse:** every trace shows tokens and **cost** (Tracing → Traces, the *Cost* column and the trace detail; the home
+  *Dashboard* aggregates cost per model/day). Langfuse prices only generations whose `model` matches an entry under
+  Settings → *Models*; self-hosted 4.4 ships Gemini 1.x only, so `make langfuse-models` registers `gemini-2.5-flash(-lite)`
+  (Vertex list prices) and the orchestrator labels its generations with the real model (`coderModel` in the chart values).
+  Only the orchestrator's observations carry token usage — kagent's pod-side spans do not — and prices apply from the moment
+  they are registered (earlier traces stay at $0).
+
 ## Troubleshooting
 
 **VM IP changed after a restart** → `make kubeconfig` rewrites the context. If kubectl then fails

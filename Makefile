@@ -203,6 +203,9 @@ langfuse-uninstall: ## Remove the Langfuse release + its PVCs (keeps cert-manage
 	@read -p "Uninstall Langfuse and DELETE its data (PVCs) in namespace $(LF_NS)? [y/N] " a; \
 	 if [ "$$a" = "y" ]; then $(HELM) -n $(LF_NS) uninstall langfuse || true; $(KUBECTL) -n $(LF_NS) delete pvc --all; $(KUBECTL) -n $(LF_NS) delete secret langfuse; echo "removed"; else echo "aborted"; fi
 
+langfuse-models: ## Register model prices in Langfuse (gemini-2.5-flash/-lite, 3.6-flash, 3.5-flash-lite) so traces show cost
+	@$(SCRIPTS)/langfuse-models.sh
+
 langfuse-otel: ## Wire the Coder pod's OpenTelemetry export into Langfuse (Secret + agent restart)
 	@$(SCRIPTS)/langfuse-otel-secret.sh
 	@$(MAKE) coder-apply
@@ -211,7 +214,7 @@ langfuse-otel: ## Wire the Coder pod's OpenTelemetry export into Langfuse (Secre
 trace-test: ## Run one Coder task through experiments/trace_coder.py (@observe) and print the Langfuse trace URL
 	@cd experiments && uv run python trace_coder.py
 
-langfuse-up: langfuse-install langfuse-otel trace-test ## Everything for step 3, in order
+langfuse-up: langfuse-install langfuse-models langfuse-otel trace-test ## Everything for step 3, in order
 
 ##@ Orchestrator (step 4): deterministic service driving agents over A2A
 
@@ -352,7 +355,7 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         apply apply-openrouter smoke-test up down nuke \
         kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-manifest toolserver-deploy \
         toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up \
-        langfuse-install langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up \
+        langfuse-install langfuse-models langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up \
         orch-test orch-lint orch-template orch-build orch-load orch-deps orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task \
         orch-test-db orch-db-shell testing-apply loop-demo orch-up dbgate-deploy dbgate-url dbgate-logs \
         vertex-setup vertex-secret vertex-probe agents-apply feature pending approve changes retry cancel feature-demo
