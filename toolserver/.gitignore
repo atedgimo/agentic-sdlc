@@ -128,3 +128,5 @@ dmypy.json
 
 # MCP Inspector config
 mcp-server-config.json
+# The Dockerfile COPYs .python-version, so it must be committed (kmcp template ignores it)
+!.python-version

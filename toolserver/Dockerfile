@@ -42,6 +42,8 @@ COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /app/src /app/src
 COPY --from=builder /app/kmcp.yaml /app/kmcp.yaml
 COPY --from=builder /app/pyproject.toml /app/pyproject.toml
+# Sample project used to seed the Coder workspace (python src/seed.py)
+COPY seed/ /app/seed/
 
 # Make sure scripts in .venv are usable
 ENV PATH="/app/.venv/bin:$PATH"
@@ -49,6 +51,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 # Install runtime dependencies only
 RUN apt-get update && apt-get install -y \
     ca-certificates \
+    git \
     && rm -rf /var/lib/apt/lists/*
 
 # Change ownership to non-root user
@@ -58,7 +61,7 @@ RUN chown -R mcpuser:mcpuser /app
 USER mcpuser
 
 # Expose port (if needed for HTTP transport)
-EXPOSE 8080
+EXPOSE 3000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

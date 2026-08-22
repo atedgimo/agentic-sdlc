@@ -12,6 +12,7 @@ dependencies = [
     "pydantic==2.12.5",
     "pyyaml==6.0.3",
     "python-dotenv==1.2.1",
+    "pytest==9.0.2",  # runtime: the run_pytest tool executes pytest inside the container
 ]
 
 [build-system]
@@ -36,6 +37,10 @@ dev-dependencies = [
     "ruff==0.15.1",
     "types-PyYAML==6.0.12.20250915",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]          # the seed project under seed/ has its own tests — not ours
+norecursedirs = ["seed", ".venv"]
 
 [tool.black]
 line-length = 88

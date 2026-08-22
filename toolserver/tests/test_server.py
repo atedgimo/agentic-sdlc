@@ -115,5 +115,5 @@ class TestToolLoading:
         # Verify that tools were loaded
         assert len(server.loaded_tools) > 0
 
-        # Verify that echo tool specifically was loaded
-        assert "echo" in server.loaded_tools
+        # Verify that one of our tools specifically was loaded
+        assert "list_files" in server.loaded_tools
