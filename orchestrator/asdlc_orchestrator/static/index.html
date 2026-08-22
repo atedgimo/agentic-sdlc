@@ -6,7 +6,7 @@
 <title>ASDLC Orchestrator</title>
 <style>
   :root { --bg:#f6f7f9; --panel:#fff; --line:#e3e6ea; --text:#1c2128; --muted:#6b7280; --accent:#2563eb;
-          --ok:#15803d; --bad:#b91c1c; --run:#b45309; --queued:#6b7280; }
+          --ok:#15803d; --bad:#b91c1c; --run:#b45309; --queued:#6b7280; --wait:#7c3aed; --esc:#be185d; }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#0f1216; --panel:#171b21; --line:#2a3038; --text:#e6e8eb; --muted:#9aa3ad; --accent:#60a5fa; }
   }
@@ -15,26 +15,35 @@
   header { display:flex; align-items:baseline; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
   header h1 { font-size:16px; margin:0; }
   header a, header span { color:var(--muted); font-size:13px; text-decoration:none; }
-  main { display:grid; grid-template-columns: 360px 1fr; gap:16px; padding:16px 20px; max-width:1400px; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  main { display:grid; grid-template-columns: 380px 1fr; gap:16px; padding:16px 20px; max-width:1500px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:16px; }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 10px; }
+  h3 { font-size:14px; margin:14px 0 6px; }
   label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
   textarea, input, select { width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
-  textarea { min-height:120px; resize:vertical; }
+  textarea { min-height:90px; resize:vertical; }
   button { margin-top:10px; padding:8px 14px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button.secondary { background:var(--muted); } button.danger { background:var(--bad); }
   button:disabled { opacity:.5; cursor:default; }
+  .tabs { display:flex; gap:6px; margin-bottom:8px; } .tabs button { margin:0; background:var(--bg); color:var(--text); border:1px solid var(--line); }
+  .tabs button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:13px; white-space:nowrap; }
   tr.row { cursor:pointer; } tr.row:hover { background:var(--bg); } tr.selected { outline:2px solid var(--accent); }
   .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; color:#fff; }
-  .completed { background:var(--ok); } .failed { background:var(--bad); } .running { background:var(--run); } .queued { background:var(--queued); } .escalated { background:#7c3aed; }
+  .completed { background:var(--ok); } .failed { background:var(--bad); } .running { background:var(--run); } .queued { background:var(--queued); }
+  .awaiting_approval { background:var(--wait); } .escalated { background:var(--esc); } .cancelled { background:#374151; }
   .gate-ok { color:var(--ok); } .gate-bad { color:var(--bad); }
-  pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; white-space:pre-wrap; font-size:12.5px; }
-  .kv { display:grid; grid-template-columns: 120px 1fr; gap:4px 10px; font-size:13px; }
+  pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; white-space:pre-wrap; font-size:12.5px; max-height:420px; }
+  .kv { display:grid; grid-template-columns: 130px 1fr; gap:4px 10px; font-size:13px; }
   .kv div:nth-child(odd) { color:var(--muted); }
   .muted { color:var(--muted); } .err { color:var(--bad); }
-  #detail { margin-top:16px; }
+  .approval { border:2px solid var(--wait); border-radius:8px; padding:12px; margin:10px 0; }
+  .approval h3 { margin-top:0; color:var(--wait); }
+  details { margin:6px 0; } summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  .row-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .filter { font-size:12px; color:var(--muted); margin-left:8px; }
 </style>
 </head>
 <body>
@@ -44,26 +53,50 @@
   <a href="/docs" target="_blank">API docs</a>
 </header>
 <main>
+  <div>
+    <section>
+      <div class="tabs"><button id="tab-feature" class="active" type="button">Feature request</button><button id="tab-task" type="button">Ad-hoc task</button></div>
+      <form id="form-feature">
+        <label for="f-title">Title</label>
+        <input id="f-title" required minlength="3" placeholder="Add power and sqrt to the calculator">
+        <label for="f-desc">Description (markdown)</label>
+        <textarea id="f-desc" required minlength="10" placeholder="Problem, context, examples…"></textarea>
+        <label for="f-constraints">Constraints (one per line)</label>
+        <textarea id="f-constraints" style="min-height:50px"></textarea>
+        <label for="f-oos">Out of scope (one per line)</label>
+        <textarea id="f-oos" style="min-height:40px"></textarea>
+        <label for="f-hints">Acceptance hints (one per line)</label>
+        <textarea id="f-hints" style="min-height:50px"></textarea>
+        <label for="f-project">Project directory</label>
+        <input id="f-project" value="sample-project">
+        <label><input id="f-auto" type="checkbox" style="width:auto"> auto-approve every hand-off (no HITL)</label>
+        <button id="f-submit" type="submit">Start feature</button>
+        <div id="f-msg" class="muted"></div>
+      </form>
+      <form id="form-task" style="display:none">
+        <label for="goal">Goal</label>
+        <textarea id="goal" required>make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.</textarea>
+        <label for="project">Project directory</label>
+        <input id="project" value="sample-project">
+        <label for="agent">Run</label>
+        <select id="agent"></select>
+        <label for="maxloops">Max loops (blank = pipeline default)</label>
+        <input id="maxloops" type="number" min="0" max="10" placeholder="3">
+        <button id="submit" type="submit">Run task</button>
+        <div id="formmsg" class="muted"></div>
+      </form>
+    </section>
+    <section>
+      <h2>Pipelines</h2>
+      <div id="pipelines" class="muted">…</div>
+    </section>
+  </div>
   <section>
-    <h2>New task</h2>
-    <form id="form">
-      <label for="goal">Goal</label>
-      <textarea id="goal" required>make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.</textarea>
-      <label for="project">Project directory</label>
-      <input id="project" value="sample-project">
-      <label for="agent">Agent (ad-hoc single run; leave "pipeline" for the declared loop)</label>
-      <select id="agent"></select>
-      <label for="maxloops">Max loops (blank = pipeline default)</label>
-      <input id="maxloops" type="number" min="0" max="10" placeholder="3">
-      <button id="submit" type="submit">Run task</button>
-      <div id="formmsg" class="muted"></div>
-    </form>
-  </section>
-  <section>
-    <h2>Tasks <span class="muted" id="refresh">(auto-refresh 3 s)</span></h2>
+    <h2>Tasks <span class="muted" id="refresh">(auto-refresh 3 s)</span>
+      <label class="filter" style="display:inline"><input id="only-pending" type="checkbox" style="width:auto"> only awaiting approval</label></h2>
     <table>
-      <thead><tr><th>id</th><th>state</th><th>loops</th><th>attempts</th><th>created</th><th>tokens</th><th>last gate</th></tr></thead>
-      <tbody id="rows"><tr><td colspan="7" class="muted">loading…</td></tr></tbody>
+      <thead><tr><th>id</th><th>state</th><th>pipeline</th><th>at</th><th>loops</th><th>attempts</th><th>created</th><th>tokens</th><th>last gate</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="9" class="muted">loading…</td></tr></tbody>
     </table>
     <div id="detail"></div>
   </section>
@@ -73,37 +106,72 @@
   const $ = (id) => document.getElementById(id);
   let selected = null, tasks = [];
   const fmtTime = (s) => s ? new Date(s).toLocaleTimeString() : '';
+  const lines = (id) => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
   const el = (tag, attrs = {}, text) => { const n = document.createElement(tag); Object.assign(n, attrs); if (text !== undefined) n.textContent = text; return n; };
   const badge = (state) => el('span', { className: 'badge ' + state }, state);
+  const pretty = (obj) => el('pre', {}, JSON.stringify(obj, null, 2));
+
+  $('tab-feature').onclick = () => { $('tab-feature').classList.add('active'); $('tab-task').classList.remove('active'); $('form-feature').style.display = ''; $('form-task').style.display = 'none'; };
+  $('tab-task').onclick = () => { $('tab-task').classList.add('active'); $('tab-feature').classList.remove('active'); $('form-task').style.display = ''; $('form-feature').style.display = 'none'; };
 
   async function loadAgents() {
     try {
       const r = await fetch('/agents'); const d = await r.json();
-      $('agent').replaceChildren(el('option', { value: '' }, 'pipeline: ' + d.pipeline.map(s => s.step + '→' + s.agent).join(' · ')),
-        ...d.agents.map(a => el('option', { value: a.name }, a.name + (a.error ? ' (unreachable)' : ''))));
-    } catch (e) { $('agent').replaceChildren(el('option', { value: '' }, 'pipeline')); }
+      $('agent').replaceChildren(el('option', { value: '' }, 'code pipeline: ' + (d.pipelines.code || []).map(s => s.step + '→' + s.agent).join(' · ')),
+        ...d.agents.map(a => el('option', { value: a.name }, 'ad-hoc: ' + a.name + (a.error ? ' (unreachable)' : ''))));
+      $('pipelines').replaceChildren(...Object.entries(d.pipelines).map(([name, steps]) => {
+        const div = el('div'); div.append(el('b', {}, name + ': '), el('span', {}, steps.map(s => `${s.step}(${s.agent}${s.approval ? ' ⏸' : ''}${s.per_work_item ? ' ×item' : ''})`).join(' → ')));
+        return div;
+      }), el('div', { className: 'muted' }, '⏸ = pauses for your approval · ×item = once per plan task'));
+    } catch (e) { $('agent').replaceChildren(el('option', { value: '' }, 'code pipeline')); }
   }
   async function loadHealth() {
-    try { const h = await (await fetch('/healthz')).json(); $('health').textContent = `v${h.version} · ${h.tasks} tasks · ${h.repository} · tracing ${h.tracing ? 'on' : 'off'}`; }
+    try { const h = await (await fetch('/healthz')).json(); $('health').textContent = `v${h.version} · ${h.tasks} tasks · ${h.awaiting_approval} awaiting approval · ${h.repository} · tracing ${h.tracing ? 'on' : 'off'}`; }
     catch (e) { $('health').textContent = 'unreachable'; }
   }
   async function loadTasks() {
     try { tasks = await (await fetch('/tasks')).json(); } catch (e) { return; }
-    const rows = tasks.map(t => {
+    const shown = $('only-pending').checked ? tasks.filter(t => t.state === 'awaiting_approval') : tasks;
+    const rows = shown.map(t => {
       const a = t.attempts[t.attempts.length - 1] || {};
       const tr = el('tr', { className: 'row' + (t.id === selected ? ' selected' : '') });
       const tokens = t.attempts.reduce((n, x) => n + ((x.summary && x.summary.usage) ? x.summary.usage.total : 0), 0);
-      const gate = a.gate ? el('span', { className: a.gate.passed ? 'gate-ok' : 'gate-bad' }, `${a.step} ${a.gate.passed ? '✔' : '✘'}`) : el('span', { className: 'muted' }, a.step || '');
-      tr.append(el('td', {}, t.id), el('td'), el('td', {}, `${t.loops}/${t.max_loops}`), el('td', {}, String(t.attempts.length)),
-                el('td', {}, fmtTime(t.created_at)), el('td', {}, tokens || ''), el('td'));
-      tr.children[1].append(badge(t.state)); tr.children[6].append(gate);
+      const gate = a.gate ? el('span', { className: a.gate.passed ? 'gate-ok' : 'gate-bad' }, `${a.step}${a.work_item != null ? '[' + a.work_item + ']' : ''} ${a.gate.passed ? '✔' : '✘'}`) : el('span', { className: 'muted' }, a.step || '');
+      const at = t.pending ? `⏸ ${t.pending.step}` : (t.cursor ? `${t.cursor.step_index}${t.cursor.work_item != null ? '/item ' + t.cursor.work_item : ''}` : '');
+      tr.append(el('td', {}, t.id), el('td'), el('td', {}, t.cursor ? t.cursor.pipeline : ''), el('td', {}, at),
+                el('td', {}, `${t.loops}/${t.max_loops}`), el('td', {}, String(t.attempts.length)), el('td', {}, fmtTime(t.created_at)), el('td', {}, tokens || ''), el('td'));
+      tr.children[1].append(badge(t.state)); tr.children[8].append(gate);
       tr.onclick = () => { selected = t.id; render(); };
       return tr;
     });
-    $('rows').replaceChildren(...(rows.length ? rows : [el('tr', {}, '').appendChild(el('td', { colSpan: 7, className: 'muted' }, 'no tasks yet')).parentNode]));
+    $('rows').replaceChildren(...(rows.length ? rows : [(() => { const tr = el('tr'); tr.append(el('td', { colSpan: 9, className: 'muted' }, 'no tasks')); return tr; })()]));
     renderDetail();
   }
   function render() { loadTasks(); }
+
+  async function decide(id, decision, comment) {
+    const r = await fetch(`/tasks/${id}/decision`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision, comment: comment || null }) });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); alert('rejected: ' + (d.detail || r.status)); }
+    loadTasks();
+  }
+
+  function artifactView(t, kind) {
+    const doc = t.artifacts && t.artifacts[kind];
+    if (!doc) return null;
+    const d = el('details', { open: true }); d.append(el('summary', {}, kind.toUpperCase() + ' — ' + (doc.title || (doc.tasks ? doc.tasks.length + ' tasks' : ''))));
+    if (kind === 'spec') {
+      d.append(el('p', {}, doc.problem));
+      const ul = el('ul'); (doc.acceptance_criteria || []).forEach(c => ul.append(el('li', {}, `${c.id}: given ${c.given}, when ${c.when}, then ${c.then}`))); d.append(ul);
+    } else if (kind === 'adr') {
+      d.append(el('p', {}, 'Decision: ' + doc.decision));
+      const ul = el('ul'); (doc.interfaces || []).forEach(i => ul.append(el('li', {}, `${i.signature} — ${i.description}`))); d.append(ul);
+    } else if (kind === 'plan') {
+      const ol = el('ol'); (doc.tasks || []).forEach(w => ol.append(el('li', {}, `${w.id} ${w.title} — files: ${(w.files_allowed || []).join(', ')} — AC: ${(w.acceptance_criteria || []).join('; ')}`))); d.append(ol);
+    }
+    const raw = el('details'); raw.append(el('summary', {}, 'raw JSON'), pretty(doc)); d.append(raw);
+    return d;
+  }
+
   function renderDetail() {
     const t = tasks.find(x => x.id === selected);
     const d = $('detail'); d.replaceChildren();
@@ -111,29 +179,69 @@
     d.append(el('h2', {}, 'Task ' + t.id));
     const kv = el('div', { className: 'kv' });
     const add = (k, v) => { kv.append(el('div', {}, k)); const vv = el('div'); if (v instanceof Node) vv.append(v); else vv.textContent = v ?? ''; kv.append(vv); };
-    add('state', badge(t.state)); add('goal', t.spec.goal); add('project', t.spec.project); add('run', t.spec.agent ? 'ad-hoc: ' + t.spec.agent : 'pipeline');
-    add('loops', `${t.loops} / ${t.max_loops}`);
+    add('state', badge(t.state)); add('goal', t.spec.goal); add('project', t.spec.project);
+    add('pipeline', t.cursor ? `${t.cursor.pipeline} · step ${t.cursor.step_index}${t.cursor.work_item != null ? ' · work item ' + t.cursor.work_item : ''}` : '');
+    add('loops', `${t.loops} / ${t.max_loops}`); add('created', new Date(t.created_at).toLocaleString());
+    if (t.spec.request) add('request', `${t.spec.request.source}${t.spec.request.source_ref ? ' · ' + t.spec.request.source_ref : ''} — ${t.spec.request.constraints.length} constraints, ${t.spec.request.acceptance_hints.length} hints`);
     if (t.escalation) { add('escalation', el('span', { className: 'err' }, t.escalation.reason)); add('feedback', t.escalation.feedback || ''); }
-    add('created', new Date(t.created_at).toLocaleString()); add('updated', new Date(t.updated_at).toLocaleString());
     d.append(kv);
+
+    if (t.state === 'awaiting_approval' || t.state === 'escalated') {
+      const box = el('div', { className: 'approval' });
+      const pend = t.pending || {};
+      box.append(el('h3', {}, t.state === 'awaiting_approval' ? `⏸ Waiting for your decision after "${pend.step}" (attempt #${pend.attempt_n})` : '⚠ Escalated — retry with feedback or cancel'));
+      if (pend.artifact_kind) { const v = artifactView(t, pend.artifact_kind); if (v) box.append(v); }
+      else { const a = t.attempts[(pend.attempt_n || t.attempts.length) - 1]; if (a && a.report) box.append(el('pre', {}, a.report)); }
+      const ta = el('textarea', { placeholder: 'comment (required for "request changes"; optional otherwise)' }); box.append(ta);
+      const actions = el('div', { className: 'row-actions' });
+      if (t.state === 'awaiting_approval') {
+        actions.append(el('button', { type: 'button', onclick: () => decide(t.id, 'approve', ta.value) }, 'Approve'));
+        actions.append(el('button', { type: 'button', className: 'secondary', onclick: () => { if (!ta.value.trim()) { alert('describe the changes you want'); return; } decide(t.id, 'changes', ta.value); } }, 'Request changes'));
+      } else {
+        actions.append(el('button', { type: 'button', onclick: () => decide(t.id, 'retry', ta.value) }, 'Retry'));
+      }
+      actions.append(el('button', { type: 'button', className: 'danger', onclick: () => decide(t.id, 'cancel', ta.value) }, 'Cancel task'));
+      box.append(actions); d.append(box);
+    }
+
+    ['spec', 'adr', 'plan'].forEach(k => { const v = artifactView(t, k); if (v) d.append(v); });
+
+    if (t.decisions && t.decisions.length) {
+      d.append(el('h3', {}, 'Decisions'));
+      const ul = el('ul'); t.decisions.forEach(x => ul.append(el('li', {}, `${fmtTime(x.at)} ${x.decision} after ${x.step}${x.comment ? ' — ' + x.comment : ''}`))); d.append(ul);
+    }
+
     t.attempts.forEach(a => {
-      d.append(el('h2', {}, `Attempt #${a.n} · ${a.step} / ${a.agent}`));
+      d.append(el('h3', {}, `Attempt #${a.n} · ${a.step}${a.work_item != null ? ' [item ' + a.work_item + ']' : ''} / ${a.agent}`));
       const k = el('div', { className: 'kv' });
       const ad = (x, y) => { k.append(el('div', {}, x)); const vv = el('div'); if (y instanceof Node) vv.append(y); else vv.textContent = y ?? ''; k.append(vv); };
       ad('state', badge(a.state)); ad('a2a state', a.a2a_state || '');
+      ad('started', fmtTime(a.started_at)); ad('finished', fmtTime(a.finished_at));
       if (a.gate) ad('gate', el('span', { className: a.gate.passed ? 'gate-ok' : 'gate-bad' }, `${a.gate.name} ${a.gate.passed ? '✔ passed' : '✘ ' + (a.gate.reasons || []).join('; ')}`));
       if (a.verdict) ad('verdict', `${a.verdict.verdict}${a.verdict.summary ? ' — ' + a.verdict.summary : ''}`);
+      if (a.summary && a.summary.usage) ad('summary', `${a.summary.llm_turns} model turns · ${a.summary.tool_calls} tool calls (${(a.summary.tools || []).join(', ')}) · ${a.summary.usage.total} tokens · ${a.summary.seconds}s`);
       if (a.input_context) ad('feedback in', a.input_context);
       if (a.retries) ad('retries', String(a.retries));
-      ad('started', fmtTime(a.started_at)); ad('finished', fmtTime(a.finished_at));
-      if (a.summary && a.summary.usage) ad('summary', `${a.summary.llm_turns} model turns · ${a.summary.tool_calls} tool calls (${(a.summary.tools || []).join(', ')}) · ${a.summary.usage.total} tokens · ${a.summary.seconds}s`);
       if (a.trace_url) ad('trace', el('a', { href: a.trace_url, target: '_blank' }, a.trace_url));
       if (a.error) ad('error', el('span', { className: 'err' }, a.error));
       d.append(k);
-      if (a.report) d.append(el('pre', {}, a.report));
+      if (a.report) { const det = el('details'); det.append(el('summary', {}, 'report'), el('pre', {}, a.report)); d.append(det); }
     });
   }
-  $('form').onsubmit = async (ev) => {
+
+  $('form-feature').onsubmit = async (ev) => {
+    ev.preventDefault(); $('f-submit').disabled = true; $('f-msg').textContent = 'submitting…';
+    try {
+      const body = { title: $('f-title').value, description: $('f-desc').value, constraints: lines('f-constraints'), out_of_scope: lines('f-oos'),
+                     acceptance_hints: lines('f-hints'), project: $('f-project').value, source: 'ui' };
+      const r = await fetch('/features?auto_approve=' + ($('f-auto').checked ? 'true' : 'false'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(JSON.stringify(d.detail || d));
+      selected = d.id; $('f-msg').textContent = `feature ${d.id} accepted`; loadTasks();
+    } catch (e) { $('f-msg').textContent = 'error: ' + e.message; }
+    finally { $('f-submit').disabled = false; }
+  };
+  $('form-task').onsubmit = async (ev) => {
     ev.preventDefault(); $('submit').disabled = true; $('formmsg').textContent = 'submitting…';
     try {
       const r = await fetch('/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -145,6 +253,7 @@
     } catch (e) { $('formmsg').textContent = 'error: ' + e.message; }
     finally { $('submit').disabled = false; }
   };
+  $('only-pending').onchange = loadTasks;
   loadAgents(); loadHealth(); loadTasks();
   setInterval(() => { loadTasks(); loadHealth(); }, 3000);
 })();

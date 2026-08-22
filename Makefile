@@ -284,6 +284,43 @@ loop-demo: ## Escalation demo: an impossible goal with MAX_LOOPS=1 → the task 
 
 orch-up: orch-test orch-lint orch-build orch-load testing-apply orch-deploy workspace-reset orch-task ## Everything for steps 4–5, in order
 
+##@ Feature pipeline (step 6): PDM → Architect → Tech Lead → Coder ↔ Testing, with human approvals
+
+vertex-setup: ## Gemini on Vertex AI in a dedicated GCP project (prints each gcloud change; runs them only with CONFIRM=yes)
+	@$(SCRIPTS)/vertex-setup.sh
+
+vertex-secret: ## Secret kagent-google-creds + ModelConfig gemini-vertex (rendered from .env)
+	@$(SCRIPTS)/vertex-secret.sh
+
+vertex-probe: ## Point `hello` at gemini-vertex and run PROBE_N (5) smoke tests; list Vertex quotas
+	@$(SCRIPTS)/vertex-probe.sh
+
+agents-apply: ## Apply all agent CRDs (hello, coder, testing, pdm, architect, techlead) and wait until Ready
+	@$(KUBECTL) apply -f infra/k8s-manifests/agent-hello.yaml -f agents/coder/ -f agents/testing/ -f agents/pdm/ -f agents/architect/ -f agents/techlead/
+	@for a in hello coder testing pdm architect techlead; do $(KUBECTL) -n $(NS) wait --for=condition=Ready agent/$$a --timeout=180s; done
+	@$(KUBECTL) -n $(NS) get agents
+
+feature: ## Submit a feature request file (FILE=requests/<name>.md; AUTO=1 skips approvals) and follow it to its first stop
+	@FILE="$(FILE)" AUTO="$(AUTO)" MAX_LOOPS="$(MAX_LOOPS)" $(SCRIPTS)/orch-feature.sh
+
+pending: ## List tasks waiting for a human decision
+	@curl -s -m 10 "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/tasks?state=awaiting_approval" | jq -r '.[] | "\(.id)  \(.pending.step) (attempt #\(.pending.attempt_n))  \(.spec.goal)"'
+
+approve: ## Approve the pending step of task ID=… and follow to the next stop
+	@ID="$(ID)" DECISION=approve COMMENT="$(COMMENT)" $(SCRIPTS)/orch-decide.sh
+
+changes: ## Send the pending step of task ID=… back with COMMENT='…' (the step re-runs with your feedback)
+	@ID="$(ID)" DECISION=changes COMMENT="$(COMMENT)" $(SCRIPTS)/orch-decide.sh
+
+retry: ## Resume an escalated task ID=… (optional COMMENT='…' as feedback)
+	@ID="$(ID)" DECISION=retry COMMENT="$(COMMENT)" $(SCRIPTS)/orch-decide.sh
+
+cancel: ## Cancel task ID=…
+	@ID="$(ID)" DECISION=cancel COMMENT="$(COMMENT)" $(SCRIPTS)/orch-decide.sh
+
+feature-demo: ## The step-6 walkthrough: submit requests/add-power-and-sqrt.md and stop at the first approval
+	@$(MAKE) feature FILE=requests/add-power-and-sqrt.md
+
 ##@ Data UI (step 5): one browser over every datastore
 
 dbgate-deploy: ## DbGate (3× Postgres, Valkey, ClickHouse pre-configured from the existing Secrets) → http://<vm-ip>:30085
@@ -317,4 +354,5 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up \
         langfuse-install langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up \
         orch-test orch-lint orch-template orch-build orch-load orch-deps orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task \
-        orch-test-db orch-db-shell testing-apply loop-demo orch-up dbgate-deploy dbgate-url dbgate-logs
+        orch-test-db orch-db-shell testing-apply loop-demo orch-up dbgate-deploy dbgate-url dbgate-logs \
+        vertex-setup vertex-secret vertex-probe agents-apply feature pending approve changes retry cancel feature-demo

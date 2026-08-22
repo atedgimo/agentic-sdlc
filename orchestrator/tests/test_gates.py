@@ -70,6 +70,6 @@ def test_unknown_gate_name_is_rejected_by_pipeline():
     from asdlc_orchestrator.registry import AgentRef, Pipeline, PipelineStep
 
     with pytest.raises(ValueError, match="unknown gate"):
-        Pipeline(agents={"a": AgentRef(name="a", a2a_url="http://x/")}, steps=[PipelineStep(step="s", agent="a", gate="nope")])
+        Pipeline(agents={"a": AgentRef(name="a", a2a_url="http://x/")}, pipelines={"p": [PipelineStep(step="s", agent="a", gate="nope")]})
     with pytest.raises(ValueError, match="on_fail"):
-        Pipeline(agents={"a": AgentRef(name="a", a2a_url="http://x/")}, steps=[PipelineStep(step="s", agent="a", on_fail="ghost")])
+        Pipeline(agents={"a": AgentRef(name="a", a2a_url="http://x/")}, pipelines={"p": [PipelineStep(step="s", agent="a", on_fail="ghost")]})
