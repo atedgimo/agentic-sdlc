@@ -521,6 +521,85 @@ $0.00 → $0.09 during the run (Langfuse's `sum(totalCost)` for the day: $0.11 a
 - Keep a just-filed strip selected even before its first SSE event arrives — otherwise the default-selection logic snaps
   back to the newest existing strip and the rail shows no buttons.
 
+## Step 8 — real HITL: kagent tool-approval gates, cascading to the board, durable across restarts
+
+```
+coder run … write_file, run_pytest … git_commit?  ──kagent requireApproval──►  run paused (A2A task input-required)
+   orchestrator: tool_policy[git_commit] = human ──► task.pending = {kind: tool, git_commit + args, a2a task, context}
+                                                     state = awaiting_approval ──SSE──► rail: "CODER ASKS TO COMMIT"
+   [Allow commit] ──► message/stream INTO THE SAME A2A TASK with {"decision_type": "approve"} ──► the tool runs ──► gate ──► …
+   [Reject with a reason] ──► {"decision_type": "reject", "rejection_reason": …} ──► the model is told, adapts, continues
+   [Reject task] ──► task cancelled (kagent keeps its paused task record; nothing runs)
+   orchestrator restart / Coder pod restart while paused ──► the pause and the resume still work (everything is persisted)
+```
+
+Steps 6–7 gave the *step-level* half of HITL (pause after every hand-off, decide on the board, escalation as a stop point).
+Step 8 adds approval **before an agent acts**: kagent pauses the agent's run on a gated tool call; the orchestrator turns
+that into a decision on the board; the decision resumes the *same* agent run.
+
+- **What pauses** is kagent's business: `requireApproval: [git_commit]` on the Coder `Agent`
+  ([`../agents/coder/agent.yaml`](../agents/coder/agent.yaml)); the runtime's before-tool callback asks ADK for a
+  confirmation and the A2A task goes to `input-required` with an `adk_request_confirmation` call whose
+  `originalFunctionCall` is the real call.
+- **Who answers** is the pipeline's business: `tool_policy` per step in
+  [`../orchestrator/config/pipeline.yaml`](../orchestrator/config/pipeline.yaml) (`human` — the default for unlisted
+  gated tools, `auto` — approve with an audit line, `scope` — `write_file` inside `files_allowed`/the artifact path → auto,
+  else human). Chosen default: **commits only** — `git_commit: human` on the implement steps; `write_file` keeps being
+  judged after the fact by the gates.
+- **Protocol** ([`hitl.py`](../orchestrator/asdlc_orchestrator/hitl.py), one module on purpose — kagent `main` already has a
+  newer "HITL extension" format): pause = the confirmation call + `kagent_is_long_running: true` → `input-required`;
+  resume = a user message into the same task (`taskId`, `contextId`) with a DataPart `{"decision_type": "approve" |
+  "reject", "rejection_reason"}`. [`policy.py`](../orchestrator/asdlc_orchestrator/policy.py) decides; the engine
+  ([`service.py`](../orchestrator/asdlc_orchestrator/service.py) `_handle_approvals`, `_resume_attempt`, `_decide_tool`)
+  pauses inside the attempt (`Pending.kind = tool` with the A2A ids), records every answer on the attempt (`approvals`,
+  auto or human), resumes on `advance()` after the decision (so a restart between the two is harmless), and auto-rejects
+  a call the reviewer already rejected in the same attempt (no ping-pong).
+- **Board**: the Clearance rail's `tool` mode — the call (message, path), what the agent wrote so far, why it paused,
+  **Allow commit** / **Reject with a reason** / **Reject task**; the strip reads `hold · commit`; the attempts table lists
+  approvals. `make pending` prints the ask; `make approve|changes|cancel ID=` answer it like a step decision.
+- **Demo backend**: the canned Coder pauses before `git_commit` (`DEMO_TOOL_APPROVAL=1`), so `make board-e2e` drives
+  Allow / Reject with a reason / reload-during-a-pause without a cluster.
+
+| Target | What it does |
+|---|---|
+| `hitl-apply` | re-apply the Coder Agent with `requireApproval: [git_commit]`, wait Ready |
+| `hitl-smoke` | live: a `code` task pauses before the commit → `RESTART=1|coder|both` restarts the orchestrator / the Coder pod while paused → `DECISION=approve|changes|cancel` (+ `COMMENT=`) → follow to the end, show the workspace's last commit (≈ $0.01) |
+| `pending` / `approve` / `changes` / `cancel` | unchanged; they now show and answer tool asks too |
+
+### Step-8 baseline (2026-08-22)
+
+`make orch-test` 84 passed (protocol parsing, policy, pause/resume/reject/cancel, repeated-ask guard, restart durability,
+resume retries, API, demo). `make board-e2e` 2 passed: Allow commit, Reject with a reason, reload during a pause.
+Live, real Coder on Vertex `gemini-2.5-flash`:
+
+- `make hitl-smoke RESTART=1` → task `1f0dc88d0452`: the Coder wrote `clamp()` and asked to commit → **orchestrator
+  restarted while paused** → Allow → the first `git_commit` call failed in the ToolServer (no `path`), the Coder asked
+  again with `path` (a new call → a second Allow) → commit `5c087b7` landed → Testing passed → completed. 2 approvals on
+  one attempt, one trace.
+- `make hitl-smoke RESTART=coder DECISION=changes COMMENT='…CALC-7…'` → task `31b6053cd6a7`: paused → **Coder pod
+  restarted while paused** → the resume retried until the new pod answered, kagent found the pending confirmation in the
+  controller-held session → the rejection reason reached the model → it re-asked the identical commit twice (auto-rejected
+  by the guard) and finished without committing → gate ✔, Testing ✔, completed (78 k tokens ≈ $0.03 for the back-and-forth).
+- The same pause on the board: "CODER ASKS TO COMMIT" with the message, "wrote: sample-project/calc.py · 6 tool calls",
+  Allow / Reject with a reason / Reject task; the strip reads `hold · commit`.
+
+### Step-8 traps
+
+- **A paused task is not a failed one.** `input-required` with no final text looks exactly like the "silent failure" the
+  engine retries — the first live run re-sent the Coder twice. `hitl.is_paused()` short-circuits every retry/failure path.
+- **The agent may ask again, legitimately.** The Coder's first `git_commit` lacked `path` (the ToolServer answered
+  "'.' is not a git repository"), so after Allow it called `git_commit` again with `path` — a *different* call, a second
+  pause, a second Allow. Only an identical call after a *rejection* is auto-rejected. (The Coder prompt now says to pass
+  `path`.)
+- **Resume into the same task and the same session**: `taskId` *and* `contextId` from the paused task; kagent finds the
+  pending confirmation in the ADK session (kept in the controller), which is why a Coder pod restart does not lose it.
+- **A resume must retry.** Right after a Coder pod restart the new pod refuses connections for a few seconds; the first
+  version turned that into a failed task and lost the reviewer's decision. Now: 6 retries with backoff on transport
+  errors, and if the agent still cannot be reached the task goes back to its pause with the ask open ("decide again").
+- Rejecting with a reason does not guarantee the model obeys it: it may re-ask the identical call — the guard
+  auto-rejects repeats; `Reject task` is always available.
+- `continue` inside a `case` that is not in a loop is a bash error — `make pending`'s tool branch learned that.
+
 ## Troubleshooting
 
 **VM IP changed after a restart** → `make kubeconfig` rewrites the context. If kubectl then fails

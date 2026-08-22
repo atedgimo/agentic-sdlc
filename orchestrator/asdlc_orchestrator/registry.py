@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 
 import yaml
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 from .gates import GATES
@@ -37,6 +39,9 @@ class PipelineStep(BaseModel):
     per_work_item: bool = False      # run once per plan.tasks[i] (the implement/verify block)
     artifact_kind: str | None = None  # spec | adr | plan — validated by the gate, stored on the task
     artifact_path: str | None = None  # where the agent must write it (relative to the project dir)
+    # HITL (step 8): who answers a tool call that kagent paused on (`requireApproval` on the Agent CRD);
+    # unlisted tools → human. See policy.py.
+    tool_policy: dict[str, Literal["human", "auto", "scope"]] = Field(default_factory=dict)
 
 
 class Pipeline(BaseModel):

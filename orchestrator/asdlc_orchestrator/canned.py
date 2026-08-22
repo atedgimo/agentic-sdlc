@@ -33,7 +33,43 @@ def build_result(tool_calls: list[tuple[str, dict[str, Any], Any]], final: str, 
         history.append(_msg("agent", [_call(name, args, cid)], usage=True))
         history.append(_msg("agent", [_resp(name, response, cid)]))
     history.append(_msg("agent", [{"kind": "text", "text": final}], usage=True))
-    return {"id": uuid.uuid4().hex, "status": {"state": state}, "history": history}
+    tid = uuid.uuid4().hex
+    return {"id": tid, "contextId": f"ctx-{tid[:8]}", "status": {"state": state}, "history": history}
+
+
+# ---- kagent HITL shapes (tool approval, as emitted by kagent 0.9.12) --------------------------
+def confirmation_part(call_id: str | None, name: str, args: dict[str, Any], confirmation_id: str = "conf-1") -> dict[str, Any]:
+    return {"kind": "data",
+            "data": {"id": confirmation_id, "name": "adk_request_confirmation",
+                     "args": {"originalFunctionCall": {"id": call_id, "name": name, "args": args},
+                              "toolConfirmation": {"hint": f"Tool '{name}' requires approval before execution.", "confirmed": False, "payload": None}}},
+            "metadata": {"kagent_type": "function_call", "kagent_is_long_running": True}}
+
+
+def split_at_tool(result: dict[str, Any], tool: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """(history before the first `tool` call, the rest, the call's data)."""
+    for i, m in enumerate(result["history"]):
+        for part in m.get("parts", []):
+            if (part.get("metadata") or {}).get("kagent_type") == "function_call" and (part.get("data") or {}).get("name") == tool:
+                return result["history"][:i], result["history"][i:], part["data"]
+    raise ValueError(f"no {tool} call in the canned result")
+
+
+def paused_result(result: dict[str, Any], tool: str = "git_commit", confirmation_id: str = "conf-1") -> dict[str, Any]:
+    """The task as kagent returns it when the run pauses before `tool`: input-required, the confirmation request last."""
+    head, _, call = split_at_tool(result, tool)
+    return {"id": result["id"], "contextId": result.get("contextId"), "status": {"state": "input-required"},
+            "history": head + [_msg("agent", [confirmation_part(call.get("id"), call["name"], call.get("args") or {}, confirmation_id)])]}
+
+
+def rejected_result(result: dict[str, Any], tool: str, reason: str | None, confirmation_id: str = "conf-1") -> dict[str, Any]:
+    """The finished task after the reviewer rejected `tool`: the agent adapts and ends without that call."""
+    head, _, call = split_at_tool(result, tool)
+    final = (f"The {tool} call was rejected by the reviewer" + (f" ({reason})" if reason else "")
+             + "; I left the changes uncommitted. Final pytest summary: 5 passed.")
+    return {"id": result["id"], "contextId": result.get("contextId"), "status": {"state": "completed"},
+            "history": head + [_msg("agent", [confirmation_part(call.get("id"), call["name"], call.get("args") or {}, confirmation_id)]),
+                               _msg("agent", [{"kind": "text", "text": final}], usage=True)]}
 
 
 def _pytest(passed: bool) -> tuple[str, dict[str, Any], Any]:

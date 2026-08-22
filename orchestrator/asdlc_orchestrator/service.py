@@ -20,10 +20,10 @@ import logging
 import time
 from typing import Any, Awaitable, Callable, Protocol
 
-from . import gates, prompts, tracing
+from . import gates, hitl, policy, prompts, tracing
 from .events import EventHub
 from .a2a import A2AClient, final_text, history_to_events, summarize
-from .models import Attempt, Decision, GateResult, Pending, Task, TaskSpec, TaskState, utcnow
+from .models import Attempt, Decision, GateResult, Pending, Task, TaskSpec, TaskState, ToolDecision, ToolRequest, utcnow
 from .registry import Pipeline, PipelineStep
 from .store import TaskRepository
 
@@ -31,6 +31,11 @@ log = logging.getLogger(__name__)
 
 RATE_LIMIT_MARKERS = ("429", "RESOURCE_EXHAUSTED", "rate limit", "Rate limit")
 ACTIVE = (TaskState.queued, TaskState.running)
+PAUSED = "paused"  # _run_attempt outcome: the agent waits for a human's answer to a gated tool call
+MAX_PAUSES_PER_ATTEMPT = 20
+RESUME_ATTEMPTS = 6  # the agent pod may be restarting while we resume (its session lives in the kagent controller)
+TRANSPORT_MARKERS = ("connection refused", "failed to send HTTP request", "Connection reset", "timed out", "-32603",
+                     "ConnectError", "ReadTimeout", "RemoteProtocolError", "Name or service not known")
 
 
 class AgentClient(Protocol):
@@ -45,7 +50,7 @@ def _tool_line(e: dict[str, Any]) -> str:
     """`write_file sample-project/calc.py` / `run_pytest sample-project — 2 failed, 3 passed` style."""
     args = e.get("args") or {}
     name = e.get("name", "tool")
-    target = str(args.get("path") or args.get("message") or "")
+    target = str((args.get("message") if name == "git_commit" else args.get("path")) or args.get("path") or args.get("message") or "")
     if len(target) > 80:
         target = target[:77] + "…"
     resp = e.get("response")
@@ -59,6 +64,15 @@ def _tool_line(e: dict[str, Any]) -> str:
 
 def is_rate_limited(text: str | None) -> bool:
     return bool(text) and any(m in text for m in RATE_LIMIT_MARKERS)
+
+
+def is_transport_error(exc_or_text: Exception | str | None) -> bool:
+    """The agent could not be reached (pod restarting, connection refused/reset, timeout) — retryable, not a verdict."""
+    if isinstance(exc_or_text, Exception):
+        text = f"{type(exc_or_text).__name__}: {exc_or_text}"
+    else:
+        text = exc_or_text or ""
+    return any(m in text for m in TRANSPORT_MARKERS)
 
 
 class Orchestrator:
@@ -111,6 +125,8 @@ class Orchestrator:
         step_name = task.pending.step if task.pending else (task.escalation or {}).get("step", "")
         attempt_n = task.pending.attempt_n if task.pending else (task.last_attempt.n if task.last_attempt else None)
         rec = Decision(step=step_name, attempt_n=attempt_n, decision=decision, comment=comment)  # type: ignore[arg-type]
+        if task.pending is not None and task.pending.kind == "tool":
+            return await self._decide_tool(task, decision, comment, rec)
         if decision == "approve":
             if task.state is not TaskState.awaiting_approval:
                 raise ValueError(f"approve: task is {task.state}, not awaiting_approval")
@@ -146,13 +162,52 @@ class Orchestrator:
                             "retry": "retrying after escalation", "cancel": "rejected — task cancelled"}[decision])
         return task
 
+    async def _decide_tool(self, task: Task, decision: str, comment: str | None, rec: Decision) -> Task:
+        """A human answers a gated tool call. approve → the agent run resumes and the tool executes; changes (comment
+        required) → the run resumes with the rejection and the agent adapts; cancel → the task ends (kagent keeps its
+        paused task record; nothing runs). The resume itself happens in advance(), so it survives a restart in between."""
+        pend = task.pending
+        assert pend is not None and pend.tool is not None
+        if task.state is not TaskState.awaiting_approval:
+            raise ValueError(f"{decision}: task is {task.state}, not awaiting_approval")
+        rec.kind, rec.tool = "tool", pend.tool.name
+        if decision == "approve":
+            pend.resolution, pend.resolution_reason = "approve", comment
+            task.state = TaskState.running
+            text = f"{pend.tool.name} allowed by the reviewer"
+        elif decision == "changes":
+            if not comment:
+                raise ValueError("changes: a reason for rejecting the tool call is required (the agent gets it)")
+            pend.resolution, pend.resolution_reason = "reject", comment
+            task.state = TaskState.running
+            text = f"{pend.tool.name} rejected by the reviewer: {comment[:120]}"
+        elif decision == "cancel":
+            attempt = task.attempts[pend.attempt_n - 1]
+            attempt.state, attempt.finished_at = TaskState.failed, utcnow()
+            attempt.error = f"cancelled by the reviewer while waiting for approval of {pend.tool.name}"
+            attempt.approvals.append(ToolDecision(tool=pend.tool.name, args_digest=hitl.args_digest(pend.tool.args),
+                                                  decision="reject", reason="task cancelled"))
+            task.pending = None
+            task.state = TaskState.cancelled
+            text = "rejected — task cancelled"
+        elif decision == "retry":
+            raise ValueError("retry: the task is waiting for a tool decision, not escalated (approve / changes / cancel)")
+        else:
+            raise ValueError(f"unknown decision {decision!r}")
+        task.decisions.append(rec)
+        await self._save(task)
+        self._status(task, text)
+        return task
+
     async def recover(self) -> list[str]:
-        """After a restart: tasks left `running` get their open attempt failed and are re-scheduled at the cursor."""
+        """After a restart: tasks left `running` get their open attempt failed and are re-scheduled at the cursor —
+        except a task whose open attempt is paused on a tool decision the human already made: that one resumes."""
         ids: list[str] = []
         for task in await self.repo.list():
             if task.state is TaskState.running:
                 last = task.last_attempt
-                if last is not None and last.finished_at is None:
+                paused = task.pending is not None and task.pending.kind == "tool" and task.pending.resolution is not None
+                if last is not None and last.finished_at is None and not paused:
                     last.state = TaskState.failed
                     last.error = "interrupted by an orchestrator restart"
                     last.finished_at = utcnow()
@@ -188,6 +243,8 @@ class Orchestrator:
             raise KeyError(task_id)
         if task.state not in ACTIVE:
             return task
+        if task.pending is not None and task.pending.kind == "tool" and task.pending.resolution is not None:
+            return await self._resume_attempt(task)  # a human answered a gated tool call
         steps = self._steps(task)
         task.state = TaskState.running
         if task.cursor.step_index >= len(steps):  # resumed after the final approval
@@ -226,15 +283,61 @@ class Orchestrator:
         self._status(task, f"{step.agent} · {self._verb(step, task)}" + (" — with feedback from the last attempt" if feedback else ""))
 
         ctx = self._gate_ctx(task, step)
+        gate = await self._traced_attempt(task, step, attempt, agent.a2a_url, text, ctx)
+        return await self._finish_attempt(task, step, attempt, gate)
+
+    async def _resume_attempt(self, task: Task) -> Task:
+        """Continue the attempt that paused on a gated tool call, with the reviewer's answer."""
+        pend = task.pending
+        assert pend is not None and pend.tool is not None and pend.resolution is not None
+        steps = self._steps(task)
+        step = steps[task.cursor.step_index]
+        attempt = task.attempts[pend.attempt_n - 1]
+        agent = self.pipeline.agent(step.agent)
+        approve = pend.resolution == "approve"
+        attempt.approvals.append(ToolDecision(tool=pend.tool.name, args_digest=hitl.args_digest(pend.tool.args),
+                                              decision="approve" if approve else "reject", reason=pend.resolution_reason))
+        task.pending = None
+        task.state = TaskState.running
+        await self._save(task)
+        self._status(task, f"{step.agent} · resuming after the reviewer {'allowed' if approve else 'rejected'} {pend.tool.name}")
+        if agent is None or not pend.a2a_task_id:
+            attempt.state, attempt.error = TaskState.failed, "cannot resume: no agent or A2A task id recorded"
+            return await self._finish_attempt(task, step, attempt, None)
+        ctx = self._gate_ctx(task, step)
+        gate = await self._traced_attempt(task, step, attempt, agent.a2a_url, attempt.input_context or "", ctx,
+                                          resume=(approve, pend.resolution_reason, pend.a2a_task_id, pend.context_id))
+        if gate is None and is_transport_error(attempt.error):
+            # the agent could not be reached even after retries: keep the reviewer's ask open instead of a dead task
+            attempt.state, attempt.error, attempt.finished_at = TaskState.running, None, None
+            attempt.approvals.pop()  # recorded again when the decision is re-applied
+            task.pending = pend.model_copy(update={"resolution": None, "resolution_reason": None})
+            task.state = TaskState.awaiting_approval
+            await self._save(task)
+            self._status(task, f"{step.agent} could not be reached to resume — the ask to {pend.tool.name} is still open, decide again")
+            return task
+        return await self._finish_attempt(task, step, attempt, gate)
+
+    async def _traced_attempt(self, task: Task, step: PipelineStep, attempt: Attempt, url: str, text: str, ctx: dict[str, Any],
+                              resume: tuple[bool, str | None, str, str | None] | None = None) -> GateResult | str | None:
         with tracing.task_trace("orchestrate-task", tags=["orchestrator", "step-6", task.cursor.pipeline, step.agent],
                                 metadata={"task_id": task.id, "project": task.spec.project, "step": step.step, "attempt": attempt.n},
                                 trace_id=task.trace_id, parent_span_id=task.trace_span_id) as root:
             if root is not None and task.trace_id is None:
                 task.trace_id, task.trace_span_id = getattr(root, "trace_id", None), getattr(root, "id", None)
-            gate = await self._run_attempt(attempt, step, agent.a2a_url, text, ctx, task)
+            gate = await self._run_attempt(attempt, step, url, text, ctx, task, resume=resume)
             if root is not None:
                 root.update(input=text[:2000], output=attempt.report or attempt.error,
-                            metadata={"step": step.step, "attempt": attempt.n, "gate": gate.model_dump() if gate else None})
+                            metadata={"step": step.step, "attempt": attempt.n,
+                                      "gate": gate.model_dump() if isinstance(gate, GateResult) else gate})
+        return gate
+
+    async def _finish_attempt(self, task: Task, step: PipelineStep, attempt: Attempt, gate: GateResult | str | None) -> Task:
+        if gate == PAUSED:  # waiting for a human's answer to a gated tool call — nothing else moves
+            await self._save(task)
+            log.info("task %s: attempt %d %s/%s paused for tool approval (%s)", task.id, attempt.n, step.step, step.agent,
+                     task.pending.tool.name if task.pending and task.pending.tool else "?")
+            return task
         attempt.finished_at = utcnow()
 
         if gate is None:  # transport/protocol failure
@@ -313,16 +416,27 @@ class Orchestrator:
 
     # ---- one attempt ---------------------------------------------------------------
     async def _run_attempt(self, attempt: Attempt, step: PipelineStep, url: str, text: str, ctx: dict[str, Any],
-                           task: Task | None = None) -> GateResult | None:
+                           task: Task | None = None, resume: tuple[bool, str | None, str, str | None] | None = None) -> GateResult | str | None:
         t0 = time.time()
 
         async def on_progress(e: dict[str, Any]) -> None:
-            if task is not None:
+            if task is None:
+                return
+            if e.get("type") == "approval":
+                self._status(task, f"{attempt.agent} · asks to {_tool_line(e)}")
+            else:
                 self._status(task, f"{attempt.agent} · {_tool_line(e)}")
 
         try:
             with tracing.agent_observation(f"{attempt.agent} #{attempt.n}") as obs:
-                result = await self._send_with_retry(url, text, attempt, on_progress)
+                if resume is not None:
+                    approve, reason, a2a_task_id, context_id = resume
+                    result = await self._resume(self.client_factory(url), a2a_task_id, context_id, approve, reason, on_progress)
+                else:
+                    result = await self._send_with_retry(url, text, attempt, on_progress)
+                result = await self._handle_approvals(result, attempt, step, url, ctx, task, on_progress)
+                if result is None:
+                    return PAUSED
                 events = history_to_events(result)
                 attempt.summary = summarize(events) | {"seconds": round(time.time() - t0, 2)}
                 attempt.report = final_text(result)
@@ -355,6 +469,65 @@ class Orchestrator:
         attempt.trace_url = tracing.trace_url(attempt.trace_id)
         return gate
 
+    async def _resume(self, client: Any, a2a_task_id: str, context_id: str | None, approve: bool, reason: str | None,
+                      on_progress: Any) -> dict[str, Any]:
+        live = getattr(client, "resume_task_live", None)
+        last: Exception | None = None
+        for i in range(RESUME_ATTEMPTS):
+            try:
+                if live is not None and self.live_status:
+                    return await live(a2a_task_id, context_id, approve, reason, on_progress)
+                return await client.resume_task(a2a_task_id, context_id, approve, reason)
+            except Exception as exc:
+                if not is_transport_error(exc) or i == RESUME_ATTEMPTS - 1:
+                    raise
+                last = exc
+                delay = (self.retry_backoff / 3) * (i + 1)
+                log.warning("resume of A2A task %s failed (%s) — retry %d/%d in %.0fs", a2a_task_id, exc, i + 1, RESUME_ATTEMPTS - 1, delay)
+                await self._sleep(delay)
+        raise last or RuntimeError("unreachable")
+
+    async def _handle_approvals(self, result: dict[str, Any], attempt: Attempt, step: PipelineStep, url: str, ctx: dict[str, Any],
+                                task: Task | None, on_progress: Any) -> dict[str, Any] | None:
+        """While the agent is paused on a gated tool call: answer it from the step's policy and resume, or — when a
+        human must answer — persist the pause on the task and return None. A call the reviewer already rejected in
+        this attempt is auto-rejected again (no ping-pong)."""
+        for _ in range(MAX_PAUSES_PER_ATTEMPT):
+            if not hitl.is_paused(result):
+                return result
+            requests = hitl.approval_requests(result)
+            if not requests:  # input-required without a confirmation we understand → let the gate judge the run
+                return result
+            req = requests[0]
+            digest = hitl.args_digest(req.args)
+            verdict, why = policy.decide_tool(step, ctx, req)
+            repeated = any(d.tool == req.name and d.args_digest == digest and d.decision == "reject" for d in attempt.approvals)
+            if repeated:
+                attempt.approvals.append(ToolDecision(tool=req.name, args_digest=digest, decision="reject", auto=True,
+                                                      reason="the same call was already rejected by the reviewer"))
+                if task is not None:
+                    self._status(task, f"{attempt.agent} · {req.name} asked again after a rejection — rejected automatically")
+                result = await self._resume(self.client_factory(url), result["id"], result.get("contextId"), False,
+                                            "This exact call was already rejected by the reviewer. Do not ask again; finish with what you have.", on_progress)
+                continue
+            if verdict == "auto":
+                attempt.approvals.append(ToolDecision(tool=req.name, args_digest=digest, decision="approve", auto=True, reason=why))
+                if task is not None:
+                    self._status(task, f"{attempt.agent} · {req.name} approved automatically ({why})")
+                result = await self._resume(self.client_factory(url), result["id"], result.get("contextId"), True, None, on_progress)
+                continue
+            if task is None:
+                return result
+            events = history_to_events(result)
+            task.pending = Pending(kind="tool", step=step.step, attempt_n=attempt.n, tool=req, a2a_task_id=result.get("id"),
+                                   context_id=result.get("contextId"), writes_so_far=summarize(events)["writes"])
+            task.state = TaskState.awaiting_approval
+            attempt.a2a_task_id, attempt.a2a_state = result.get("id"), hitl.PAUSED_STATE
+            attempt.summary = summarize(events) | {"seconds": attempt.summary.get("seconds", 0)}
+            self._status(task, f"{attempt.agent} asks to {_tool_line({'name': req.name, 'args': req.args})} — your decision ({why})")
+            return None
+        raise RuntimeError(f"agent asked for approval more than {MAX_PAUSES_PER_ATTEMPT} times in one attempt")
+
     async def _send_with_retry(self, url: str, text: str, attempt: Attempt, on_progress: Any = None) -> dict[str, Any]:
         client = self.client_factory(url)
         last: Exception | None = None
@@ -382,7 +555,8 @@ class Orchestrator:
                 # rate-limited or kagent-`failed` runs are retried; a run kagent left `working` that did tool work but
                 # ended without a final text is real (Gemini does that) — the gate decides, no re-run
                 silent_end = state == "working" and did_work and not out.strip()
-                transient = state != "completed" and not silent_end and (is_rate_limited(out) or not out.strip())
+                paused = hitl.is_paused(result)  # waiting for a tool approval — never a failure, never re-sent
+                transient = state != "completed" and not silent_end and not paused and (is_rate_limited(out) or not out.strip())
                 if not transient or i == self.retry_attempts - 1:
                     return result
                 last = RuntimeError(f"agent ended {state!r} ({'rate-limited' if is_rate_limited(out) else 'no output'}): {out[:120]}")

@@ -23,8 +23,13 @@ follow_task() {
   echo
   case "$state" in
     awaiting_approval)
-      printf '%s' "$task" | jq -r '"  ⏸  awaiting approval after \(.pending.step) (attempt #\(.pending.attempt_n))\(if .pending.artifact_kind then " — artifact: " + .pending.artifact_kind else "" end)"'
-      printf '%s' "$task" | jq -r '(.pending.artifact_kind // "") as $k | if $k != "" then (.artifacts[$k] | tojson | .[0:1200]) else (.attempts[-1].report // "-" | .[0:800]) end' | sed 's/^/     /'
+      if [ "$(printf '%s' "$task" | jq -r '.pending.kind // "step"')" = tool ]; then
+        printf '%s' "$task" | jq -r '"  ⏸  \(.attempts[.pending.attempt_n - 1].agent) asks to \(.pending.tool.name) \(.pending.tool.args.message // .pending.tool.args.path // "" | tostring | .[0:100] | tojson) (attempt #\(.pending.attempt_n))"'
+        printf '%s' "$task" | jq -r '"     wrote so far: \(.pending.writes_so_far | join(", ") | if . == "" then "nothing" else . end)"'
+      else
+        printf '%s' "$task" | jq -r '"  ⏸  awaiting approval after \(.pending.step) (attempt #\(.pending.attempt_n))\(if .pending.artifact_kind then " — artifact: " + .pending.artifact_kind else "" end)"'
+        printf '%s' "$task" | jq -r '(.pending.artifact_kind // "") as $k | if $k != "" then (.artifacts[$k] | tojson | .[0:1200]) else (.attempts[-1].report // "-" | .[0:800]) end' | sed 's/^/     /'
+      fi
       echo; echo "  next:  make approve ID=$id   |   make changes ID=$id COMMENT='...'   |   make cancel ID=$id"
       echo "  UI:    $ORCH_URL/" ;;
     completed) ok "task $id completed" ;;

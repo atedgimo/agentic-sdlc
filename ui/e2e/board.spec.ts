@@ -92,18 +92,40 @@ test("a feature moves across the board over SSE and the Clearance rail drives it
   await expect(page.getByTestId("bay-coder")).toHaveAttribute("data-state", "running")
   await expect(page.getByTestId("holding-pattern")).toHaveAttribute("data-orbiting", "true")
   await expect(page.getByTestId("holding-pattern")).toContainText("attempt 1/4")
+
+  // step 8: kagent pauses the Coder before git_commit → the rail's tool mode; Allow resumes the same run
+  await expect(page.getByTestId("clearance-rail")).toHaveAttribute("data-mode", "tool")
+  await expect(page.getByTestId("clearance-title")).toHaveText(/coder asks to commit/i)
+  await expect(page.getByTestId("clearance-call")).toContainText("fix")
+  await expect(page.getByTestId("clearance-sofar")).toContainText("wrote: sample-project/calc.py")
+  await expect(strip).toContainText("hold · commit")
   await expect(page.getByTestId("bay-coder")).toHaveAttribute("data-state", "awaiting")
+  await page.getByTestId("approve").click()
+  await sawStatus(page, "git_commit allowed by the reviewer")
+  await sawStatus(page, "coder · git_commit fix → abc1234")
+  await expect(page.getByTestId("clearance-rail")).toHaveAttribute("data-mode", "approval")
+  await expect(page.getByTestId("clearance-title")).toHaveText(/waiting after implement/i)
+  await expect(page.getByTestId("approvals-5")).toContainText("git_commit ✔")
   await expect(page.getByTestId("bay-coder")).toContainText("item 1/2")
   await page.getByTestId("approve").click()
 
-  // Testing fails once → back to the Coder with feedback → attempt 2/4
+  // Testing fails once → back to the Coder with feedback → attempt 2/4 → it asks to commit again → reject with a reason
   await expect(page.getByTestId("bay-testing")).toHaveAttribute("data-state", "running")
   await expect(page.getByTestId("bay-testing")).toHaveAttribute("data-state", "failed")
   await expect(page.getByTestId("bay-coder")).toHaveAttribute("data-state", "running")
   await expect(page.getByTestId("holding-pattern")).toContainText("attempt 2/4")
   await sawStatus(page, "sending back to implement (attempt 2/4)")
-  await expect(page.getByTestId("bay-coder")).toHaveAttribute("data-state", "awaiting")
+  await expect(page.getByTestId("clearance-rail")).toHaveAttribute("data-mode", "tool")
+  await page.getByTestId("request-changes").click()
+  await expect(page.getByTestId("changes-note")).toBeVisible()
+  await expect(page.getByTestId("request-changes")).toBeDisabled()
+  await page.getByTestId("changes-note").fill("do not commit yet — make the failing test pass first")
+  await page.getByTestId("request-changes").click()
+  await sawStatus(page, "git_commit rejected by the reviewer: do not commit yet")
+  await expect(page.getByTestId("clearance-rail")).toHaveAttribute("data-mode", "approval") // the Coder adapted: no commit, implement hold
   await expect(page.getByTestId("clearance-failed")).toContainText("verify · testing · item 1")
+  await expect(page.getByTestId("approvals-7")).toContainText("git_commit ✖")
+  await expect(page.getByTestId("clearance-rail")).toContainText("wrote: sample-project/calc.py")
 
   // Reject task ends it; the rail goes quiet; the strip reads "stopped"
   await page.getByTestId("reject").click()
@@ -141,7 +163,17 @@ test("the stream survives the server dropping it (reconnect + Last-Event-ID repl
   await expect(page.getByTestId("strip-detail")).toContainText(`${server.attempts.length} attempts`)
   await expect(page.getByTestId("clearance-title")).toHaveText(/waiting after design/i)
 
-  // deciding still works after the reconnects
+  // deciding still works after the reconnects; a tool pause survives a full page reload (it is persisted)
   await page.getByTestId("approve").click()
   await expect(page.getByTestId("bay-techlead")).toHaveAttribute("data-state", "running")
+  await expect(page.getByTestId("bay-techlead")).toHaveAttribute("data-state", "awaiting")
+  await page.getByTestId("approve").click()
+  await expect(page.getByTestId("clearance-rail")).toHaveAttribute("data-mode", "tool")
+  await page.reload()
+  await expect(page.getByTestId("conn-badge")).toHaveAttribute("data-state", "live")
+  await expect(page.getByTestId("clearance-rail")).toHaveAttribute("data-mode", "tool")
+  await expect(page.getByTestId("clearance-title")).toHaveText(/coder asks to commit/i)
+  await expect(page.getByTestId("status-line")).toContainText("asks to commit")
+  await page.getByTestId("approve").click()
+  await expect(page.getByTestId("clearance-title")).toHaveText(/waiting after implement/i)
 })
