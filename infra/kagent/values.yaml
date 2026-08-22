@@ -38,3 +38,24 @@ cilium-debug-agent:            { enabled: false }
 # Extras we don't need yet: Grafana MCP (needs a Grafana) and the docs-search service.
 grafana-mcp: { enabled: false }
 querydoc:    { enabled: false }
+
+# --- Step 3: OpenTelemetry → self-hosted Langfuse ---------------------------------
+# The controller forwards OTEL_TRACING_ENABLED + OTEL_EXPORTER_OTLP_ENDPOINT to every
+# agent pod (and a forwarded value beats a per-agent one), so tracing is switched on
+# HERE. Langfuse's OTLP endpoint is HTTP-only with Basic auth: the protocol is set per
+# agent (agents/*.yaml), the auth header comes from Secret kagent/langfuse-otel
+# (make langfuse-otel), referenced below for the controller and in each Agent CRD.
+otel:
+  tracing:
+    enabled: true
+    exporter:
+      otlp:
+        endpoint: http://langfuse-web.langfuse.svc.cluster.local:3000/api/public/otel/v1/traces   # full path: kagent passes it verbatim (no /v1/traces appended)
+        protocol: http/protobuf
+        insecure: true
+controller:
+  # NB: the controller forwards ALL its OTEL_* env to agent pods (overriding per-agent values),
+  # so do not set OTEL_SERVICE_NAME here — agents set their own.
+  env:
+    - name: OTEL_EXPORTER_OTLP_HEADERS
+      valueFrom: { secretKeyRef: { name: langfuse-otel, key: OTEL_EXPORTER_OTLP_HEADERS, optional: true } }

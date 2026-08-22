@@ -1,4 +1,4 @@
-# ASDLC infrastructure — steps 1–2
+# ASDLC infrastructure — steps 1–3
 
 Local Kubernetes for the agentic-SDLC project: a Multipass VM running **k3s + Cilium**, with
 **kagent** installed via Helm, one `ModelConfig` and one smoke-test `Agent`.
@@ -39,6 +39,7 @@ If you also run OrbStack/Docker Desktop Kubernetes, stop it first.
 cp .env.example .env          # fill GOOGLE_API_KEY (and optionally OPENROUTER_API_KEY)
 make up                       # step 1: ≈ 5–10 min on first run (image pulls)
 make coder-up                 # step 2: ToolServer (kmcp) + Coder agent + one coding task
+make langfuse-up              # step 3: self-hosted Langfuse + OTel wiring + one traced task
 ```
 
 `make up` runs, in order — each target is idempotent and can be run alone:
@@ -158,6 +159,64 @@ and died with 429 RESOURCE_EXHAUSTED before committing, although `calc.py` was a
 has no retry knob, hence the separate lite model for tool-heavy agents. Model IDs must be taken from the
 API (`curl "https://generativelanguage.googleapis.com/v1beta/models?key=$GOOGLE_API_KEY"`), not guessed
 (`gemini-3.6-flash-lite` does not exist).
+
+## Step 3 — self-hosted Langfuse (dev mode) + tracing around the Coder
+
+```
+ns cert-manager ─┐   ns clickhouse-operator ─┐   ns langfuse ─────────────────────────────────────────────
+cert-manager     │   ClickHouse operator     │   langfuse-web :3000 (NodePort 30300) · langfuse-worker
+                 └──(operator needs certs)───┘   ClickHouseCluster(1) · KeeperCluster(1) · postgres · valkey · seaweedfs
+                                                  all single replica, tiny local-path PVCs (5Gi/1Gi/1Gi/1Gi/2Gi)
+ns kagent: controller + every agent pod ── OTLP http/protobuf + Basic auth ──► …/api/public/otel/v1/traces
+Mac: make trace-test → experiments/trace_coder.py (@observe root → A2A → tool/generation children) ──► same project
+```
+
+Deliberately **not** Langfuse Cloud and not docker-compose: the official `langfuse-k8s` chart (2.0.0,
+Langfuse 4.4.0) on the same k3s, so the Helm/k8s mechanics are real — three charts, CRDs, namespaces, one
+Secret feeding five components, PVCs — but single-replica dev mode, no HA (a later learning step).
+
+| Target | What it does |
+|---|---|
+| `langfuse-install` | cert-manager v1.20.2 → ClickHouse operator 0.0.5 → CRD waits → Secret (generated once, never rotated) → `helm upgrade --install langfuse` with [`langfuse/values.yaml`](langfuse/values.yaml) → bounded waits |
+| `langfuse-url` / `langfuse-status` | UI address + login user · pods, PVCs, ClickHouse CRs, node usage |
+| `langfuse-otel` | Secret `kagent/langfuse-otel` (Basic-auth header) + agent restart; tracing itself is enabled in [`kagent/values.yaml`](kagent/values.yaml) (`otel.*`) |
+| `trace-test` | one Coder task through [`../experiments/trace_coder.py`](../experiments/trace_coder.py); prints the trace URL |
+| `langfuse-uninstall` | removes the release **and its PVCs** (asks first); operator + cert-manager stay |
+| `langfuse-up` | all of the above |
+
+**Project + API key:** created headlessly on first boot (`LANGFUSE_INIT_*` env from the Secret): org/project
+`asdlc`, key pair = `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY`, first user = `LANGFUSE_INIT_USER_EMAIL`/`…_PASSWORD` —
+all generated into `.env` by `make langfuse-install` if missing. Check: `curl -u $PK:$SK http://<vm-ip>:30300/api/public/projects`.
+
+**Two views of one Coder run in the same project:** the wrapper script (`@observe()` root, a `tool` observation per
+tool call with args/result, a `generation` per model turn with token usage from the A2A metadata) and the pod's own
+OpenTelemetry spans (kagent-core instruments httpx/GenAI; `OTEL_SERVICE_NAME=coder`).
+
+Things learned the hard way (all encoded in the scripts/values now):
+- `langfuse-web` needs ≥ ~2 GiB: Node sizes its heap from the container limit and dies with *JavaScript heap out of
+  memory* at 1.5 GiB → limit 2.5 GiB + `NODE_OPTIONS=--max-old-space-size=2048`.
+- Chart 2.0.0 quirk: when salt/encryptionKey/nextauth.secret are all provided, it still renders an **empty**
+  `langfuse-app` Secret and the next `helm upgrade` fails on `index $existing.data` → the install script deletes that
+  empty Secret before every upgrade (nothing is lost; pods read our `langfuse` Secret).
+- kagent's controller **forwards all of its `OTEL_*` env to every agent pod and those win** over per-agent values →
+  enable tracing and set the endpoint in the kagent chart values, keep only service name/protocol/header per agent,
+  and never put `OTEL_SERVICE_NAME` in `controller.env`.
+- kagent passes the OTLP endpoint verbatim (no `/v1/traces` appended) → use the full
+  `…/api/public/otel/v1/traces` or every batch 404s against a Next.js page.
+- Langfuse 4 runs in *events_only* mode: the v3 `GET /api/public/traces` API is gone; read data with
+  `GET /api/public/v2/observations?fromStartTime=…&toStartTime=…`. The Python SDK is v4: `propagate_attributes()` for
+  tags/metadata, `update_current_span()` on the root for trace input/output (no `update_current_trace`).
+
+### Step-3 baseline (2026-08-22)
+
+```
+$ make trace-test
+{"llm_turns": 8, "tool_calls": 7, "tools": ["git_commit","list_files","read_file","run_pytest","write_file"],
+ "usage": {"input": 17715, "output": 361, "total": 18076}, "state": "completed", "seconds": 9.19}
+trace: http://192.168.252.3:30300/project/asdlc/traces/014b6a35aa3c0bbcce4139628e838653
+```
+Pod-side export after the path fix: 0 failed batches per run. Node usage with kagent + Langfuse idle: ≈7.1 GiB / 11 GiB
+(`kubectl top nodes` 59 %), 0.8 CPU. PVCs: ClickHouse 5Gi, keeper 1Gi, postgres 1Gi, valkey 1Gi, seaweedfs 2Gi (nominal).
 
 ## Troubleshooting
 

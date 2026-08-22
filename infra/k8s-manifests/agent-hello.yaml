@@ -9,6 +9,14 @@ spec:
   description: Step-1 smoke-test agent. Answers briefly; has no tools.
   type: Declarative
   declarative:
+    # Tracing is enabled cluster-wide (infra/kagent/values.yaml otel.*); each agent only adds
+    # the Langfuse auth header (Secret langfuse-otel, optional) and its service name.
+    deployment:
+      env:
+        - { name: OTEL_SERVICE_NAME,           value: hello }
+        - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
+        - name: OTEL_EXPORTER_OTLP_HEADERS
+          valueFrom: { secretKeyRef: { name: langfuse-otel, key: OTEL_EXPORTER_OTLP_HEADERS, optional: true } }
     modelConfig: gemini-flash
     systemMessage: |
       You are a smoke-test agent for the ASDLC platform.

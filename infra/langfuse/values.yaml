@@ -1,0 +1,95 @@
+# Langfuse (langfuse-k8s chart 2.0.0) — DEV MODE for the local k3s VM.
+#   * every datastore single-replica, bundled by the chart (Postgres, Valkey, SeaweedFS, ClickHouse+Keeper)
+#   * tiny nominal PVC sizes (local-path does not enforce capacity)
+#   * trimmed requests to fit a 12 GiB VM next to kagent
+#   * NOT production: no HA, no external S3, no ingress/TLS — that is a later learning step.
+# Installed by infra/scripts/langfuse-install.sh, which also passes
+#   --set langfuse.nextauth.url=http://<vm-ip>:30300   (kept out of git: the VM IP may change)
+# All credentials come from Secret langfuse/langfuse (infra/scripts/langfuse-secret.sh).
+
+langfuse:
+  salt:          { secretKeyRef: { name: langfuse, key: salt } }
+  encryptionKey: { secretKeyRef: { name: langfuse, key: encryption-key } }
+  nextauth:
+    secret:      { secretKeyRef: { name: langfuse, key: nextauth-secret } }
+    url: http://localhost:3000            # overridden by the install script
+  # Headless init: org + project + API key pair + first user exist right after the first boot.
+  # Keys/user come from the Secret so the values file holds nothing sensitive.
+  additionalEnv:
+    - { name: LANGFUSE_INIT_ORG_ID,        value: asdlc }
+    - { name: LANGFUSE_INIT_ORG_NAME,      value: ASDLC }
+    - { name: LANGFUSE_INIT_PROJECT_ID,    value: asdlc }
+    - { name: LANGFUSE_INIT_PROJECT_NAME,  value: asdlc }
+    - { name: LANGFUSE_INIT_USER_NAME,     value: admin }
+    - { name: LANGFUSE_INIT_PROJECT_PUBLIC_KEY, valueFrom: { secretKeyRef: { name: langfuse, key: init-public-key } } }
+    - { name: LANGFUSE_INIT_PROJECT_SECRET_KEY, valueFrom: { secretKeyRef: { name: langfuse, key: init-secret-key } } }
+    - { name: LANGFUSE_INIT_USER_EMAIL,         valueFrom: { secretKeyRef: { name: langfuse, key: init-user-email } } }
+    - { name: LANGFUSE_INIT_USER_PASSWORD,      valueFrom: { secretKeyRef: { name: langfuse, key: init-user-password } } }
+  web:
+    service:
+      type: NodePort
+      nodePort: 30300
+    # Node sizes its V8 heap from the container limit; below ~2 GiB Langfuse 4's web
+    # process dies at boot with "JavaScript heap out of memory" (seen at 1536Mi).
+    resources:
+      requests: { cpu: 100m, memory: 768Mi }
+      limits:   { memory: 2560Mi }
+    additionalEnv:
+      - { name: NODE_OPTIONS, value: "--max-old-space-size=2048" }
+  worker:
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits:   { memory: 1536Mi }
+
+postgresql:
+  auth:
+    existingSecret: langfuse
+    secretKeys:
+      adminPasswordKey: postgresql-password
+      userPasswordKey: postgresql-password
+  settings:     { existingSecret: langfuse }   # groundhog2k: POSTGRES_USER / POSTGRES_PASSWORD
+  userDatabase: { existingSecret: langfuse }   # groundhog2k: USERDB_USER / USERDB_PASSWORD
+  storage:      { requestedSize: 1Gi }
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { memory: 512Mi }
+
+clickhouse:
+  auth:
+    existingSecret: langfuse
+    existingSecretKey: clickhouse-password
+  cluster:
+    replicas: 1                      # "1 is a valid single-pod cluster"
+    storage: { size: 5Gi }
+    resources:
+      requests: { cpu: 500m, memory: 1Gi }
+      limits:   { memory: 2Gi }
+  keeper:
+    replicas: 1                      # must be odd; 3 only for HA. Must stay enabled with clickhouse.deploy.
+    storage: { size: 1Gi }
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits:   { memory: 512Mi }
+
+redis:
+  auth:
+    existingSecret: langfuse
+    existingSecretPasswordKey: redis-password
+    usersExistingSecret: langfuse    # Valkey ACL: key name == username (`default`)
+  dataStorage: { requestedSize: 1Gi }
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits:   { memory: 256Mi }
+
+s3:
+  auth:
+    existingSecret: langfuse
+    rootUserSecretKey: s3-user
+    rootPasswordSecretKey: s3-password
+  allInOne:
+    s3:
+      existingConfigSecret: langfuse  # key `seaweedfs_s3_config` (IAM JSON)
+    data: { size: 2Gi }
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits:   { memory: 1Gi }
