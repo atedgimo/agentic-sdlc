@@ -154,3 +154,24 @@ export function failedAttempts(t: Task): Attempt[] {
 export function shortId(id: string): string {
   return id.slice(0, 6)
 }
+
+/** What the header says about a strip before its first live status line arrives. */
+export function fallbackStatus(task: Task, pipelines?: Record<string, StepDef[]>): string {
+  const step = currentStep(task, pipelines)
+  const last = task.attempts.at(-1)
+  switch (task.state) {
+    case "awaiting_approval":
+      return `on hold — waiting for your decision after ${task.pending?.step ?? step ?? "the last step"}`
+    case "running":
+    case "queued":
+      return `${last?.agent ?? step ?? "agent"} · working on ${step ?? "the next step"}`
+    case "escalated":
+      return `escalated after ${last?.step ?? step ?? "the last step"} — your turn`
+    case "completed":
+      return "completed"
+    case "failed":
+      return `failed: ${(last?.error ?? "").slice(0, 80) || "see the attempts"}`
+    case "cancelled":
+      return "rejected — task cancelled"
+  }
+}
