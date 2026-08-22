@@ -312,4 +312,8 @@ def summarize(events: list[dict[str, Any]]) -> dict[str, Any]:
     for e in llm:
         for k in usage:
             usage[k] += (e["usage"] or {}).get(k, 0)
-    return {"llm_turns": len(llm), "tool_calls": len(tools), "tools": sorted({t["name"] for t in tools}), "usage": usage}
+    writes = sorted({str(t["args"].get("path")) for t in tools if t["name"] == "write_file" and (t.get("args") or {}).get("path")})
+    commits = [t["response"]["commit"] for t in tools
+               if t["name"] == "git_commit" and isinstance(t.get("response"), dict) and t["response"].get("commit")]
+    return {"llm_turns": len(llm), "tool_calls": len(tools), "tools": sorted({t["name"] for t in tools}), "usage": usage,
+            "writes": writes, "commits": commits}

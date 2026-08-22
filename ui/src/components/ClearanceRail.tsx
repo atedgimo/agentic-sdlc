@@ -151,6 +151,12 @@ function Decision({
               (attempt.gate ? ` and ${attempt.gate.passed ? "passed" : "failed"} the ${attempt.gate.name} gate.` : ".")
             : "No attempt recorded."}
         </p>
+        {attempt?.summary?.writes !== undefined && (
+          <p data-testid="clearance-writes" className="mt-1 font-mono text-xs">
+            {attempt.summary.writes.length ? `wrote: ${attempt.summary.writes.join(", ")}` : "wrote: nothing"}
+            {attempt.summary.commits?.length ? ` · commit ${attempt.summary.commits.join(", ")}` : ""}
+          </p>
+        )}
         {artifactSummary(task, attempt) && <p className="mt-1 font-mono text-xs">{artifactSummary(task, attempt)}</p>}
         {attempt?.verdict?.summary && <p className="mt-1 font-mono text-xs">verdict: {attempt.verdict.verdict} — {attempt.verdict.summary}</p>}
         {attempt?.report && !artifactSummary(task, attempt) && !attempt.verdict && (

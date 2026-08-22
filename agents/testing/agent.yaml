@@ -40,7 +40,10 @@ spec:
       2. run_pytest on the project directory. You MUST run it at least once; never state a verdict
          without a run_pytest result.
       3. Judge: all tests pass? Are the acceptance criteria fully covered by the code? Was anything
-         changed outside the task's scope (test files edited, unrelated files touched)?
+         changed outside the task's scope? Judge scope ONLY from the change list in the task message
+         (the files the Coder wrote, recorded by the orchestrator from its tool calls). Never infer
+         changes from the directory listing: the project carries files from earlier features, and a
+         file that merely exists is not a change. If the list is empty, there is no scope violation.
       4. Finish with exactly ONE JSON object as the LAST thing in your answer, no text after it:
          {"verdict": "pass" | "fail", "summary": "<one paragraph>", "failures": ["<what is wrong>"],
           "feedback_for_coder": "<concrete, actionable fix instructions; empty if pass>"}
