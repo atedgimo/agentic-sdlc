@@ -15,7 +15,7 @@ while IFS='|' read -r name inp out; do
   [ -n "$name" ] || continue
   if printf '%s\n' "$existing" | grep -qx "$name"; then ok "$name: custom price exists"; continue; fi
   code=$(jq -nc --arg n "$name" --argjson i "$inp" --argjson o "$out" \
-    '{modelName:$n, matchPattern:("(?i)^(" + ($n|gsub("\\.";"\\\\.")) + ")(@[a-zA-Z0-9]+)?$"), unit:"TOKENS", inputPrice:$i, outputPrice:$o}' \
+    '{modelName:$n, matchPattern:("(?i)^(" + ($n|gsub("\\.";"\\.")) + ")(@[a-zA-Z0-9]+)?$"), unit:"TOKENS", inputPrice:$i, outputPrice:$o}' \
     | curl -s -m 30 -u "$A" -o /tmp/lf-model.json -w '%{http_code}' -X POST "$B/api/public/models" -H 'Content-Type: application/json' -d @-)
   [ "$code" = 200 ] && ok "$name: in \$$inp/token out \$$out/token" || warn "$name: HTTP $code $(jq -r '.message // .error // ""' /tmp/lf-model.json 2>/dev/null | cut -c1-100)"
 done <<'MODELS'
