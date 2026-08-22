@@ -1,0 +1,32 @@
+// 1d Failure triage: attempts side by side, the evidence, and retry from an earlier agent.
+import { expect, test } from "@playwright/test"
+import { open, seedEscalated, taskState } from "./helpers"
+
+test("triage shows the loop and retries from the Architect with a note", async ({ page, request }) => {
+  const id = await seedEscalated(request, "Persist history across sessions")
+  await open(page, "/")
+  const row = page.locator(`[data-testid="row-${id}"]`)
+  await expect(row).toHaveAttribute("data-state", "escalated")
+  await expect(row.getByTestId("pill-verify")).toHaveAttribute("data-state", "failed")
+  await expect(page.getByTestId(`rail-${id}`)).toHaveAttribute("data-mode", "escalated")
+  await page.getByTestId(`triage-${id}`).click()
+  await expect(page).toHaveURL(new RegExp(`/triage/${id}$`))
+  await expect(page.getByTestId("escalated-pill")).toContainText("loop exhausted 1/1")
+  await expect(page.getByTestId("attempt-band").locator('[data-testid^="band-"]')).toHaveCount(2)
+  await expect(page.getByTestId("attempt-band")).toContainText("verify ✗")
+  await expect(page.getByTestId("pattern")).toContainText("Testing failed once")
+  await expect(page.getByTestId("evidence-pre")).toContainText("2 failed, 3 passed")
+  await expect(page.getByTestId("escalation-note")).toContainText("max_loops=0")
+  await expect(page.getByTestId("diffstats")).toContainText("calc.py")
+  await expect(page.getByTestId("send-back")).toContainText("Tech lead")
+  await page.getByTestId("target-design").click()
+  await expect(page.getByTestId("retry-from")).toContainText("Retry from Architect")
+  await page.getByTestId("retry-note").fill("Decide storage in the ADR, then re-plan with the test file in scope.")
+  await page.getByTestId("retry-from").click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(row).toHaveAttribute("data-state", /running|awaiting_approval/)
+  await expect(row.getByTestId("pill-design")).toHaveAttribute("data-state", /running|awaiting/)
+  const s = await taskState(request, id)
+  expect(s.cursor.step_index).toBeLessThanOrEqual(2)
+  expect((s.decisions.at(-1) as { from_step: string }).from_step).toBe("design")
+})

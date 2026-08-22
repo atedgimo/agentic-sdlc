@@ -122,6 +122,7 @@ def build_demo_app(delay: float | None = None, testing_fail_first: bool | None =
     fail_first = (os.environ.get("DEMO_TESTING_FAIL_FIRST", "1") == "1") if testing_fail_first is None else testing_fail_first
     tool_approval = (os.environ.get("DEMO_TOOL_APPROVAL", "1") == "1") if tool_approval is None else tool_approval
     os.environ.setdefault("DEMO_COST", "0.0421")
+    os.environ.setdefault("DEMO_CLUSTER", "1")
     os.environ.setdefault("LANGFUSE_PUBLIC_URL", "http://langfuse.example/")
     if not tracing.configured():  # no Langfuse in the demo: still mint trace ids so "View trace" links render
         tracing.current_trace_id = lambda: uuid.uuid4().hex  # type: ignore[assignment]

@@ -1,33 +1,63 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* self-hosted type (no CDN — the board must work inside the VM network) */
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-sans-condensed/500.css";
-@import "@fontsource/ibm-plex-sans-condensed/600.css";
+/* self-hosted type — the board must work offline inside the VM */
+@import "@fontsource-variable/inter";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Nocturne — the skin the v2 screens were drawn in (design handoff, step 9).
+ * Ground / surface / text / accent, a neutral ramp and an accent ramp, one desaturated red for
+ * failed + escalated, IBM Plex Mono for ids / tool calls / status lines. Radii 4 / 8 / 14.
+ */
 @theme inline {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "IBM Plex Sans Condensed", "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-heading: var(--font-display);
 
-  /* the board's own tokens (see README: "Design") */
-  --color-board: var(--board);
-  --color-ink: var(--ink);
-  --color-rule: var(--rule);
-  --color-signal: var(--signal);
-  --color-strip-idle: var(--strip-idle);
-  --color-strip-running: var(--strip-running);
-  --color-strip-passed: var(--strip-passed);
-  --color-strip-failed: var(--strip-failed);
-  --color-strip-clearance: var(--strip-clearance);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-accent: var(--accent);
+  --color-neutral-100: #f3f5fe;
+  --color-neutral-200: #e4e7f5;
+  --color-neutral-300: #cfd3e5;
+  --color-neutral-400: #b2b6ca;
+  --color-neutral-500: #9397ab;
+  --color-neutral-600: #75798c;
+  --color-neutral-700: #595d6c;
+  --color-neutral-800: #3f424d;
+  --color-neutral-900: #292b31;
+  --color-accent-100: #f5f4ff;
+  --color-accent-200: #e7e5fe;
+  --color-accent-300: #d2cefd;
+  --color-accent-400: #b5abfc;
+  --color-accent-500: #968ae0;
+  --color-accent-600: #796cbf;
+  --color-accent-700: #5d5294;
+  --color-accent-800: #423a6a;
+  --color-accent-900: #2b2741;
+  --color-fail: #e0918c;
+  --color-fail-fill: #4a2523;
+  --color-fail-on: #f0c2bf;
+  --color-fail-border: #6d3b39;
+  --color-fail-bar: #8a5a58;
+  --color-pre: #101220;
+
+  /* the board's older names, mapped onto Nocturne so the strip view keeps working */
+  --color-board: var(--bg);
+  --color-ink: var(--text);
+  --color-rule: #3f424d;
+  --color-signal: var(--accent);
+  --color-strip-idle: var(--surface);
+  --color-strip-running: #2b2741;
+  --color-strip-passed: #3f424d;
+  --color-strip-failed: #4a2523;
+  --color-strip-clearance: #2b2741;
 
   /* shadcn mapping */
   --color-ring: var(--ring);
@@ -35,7 +65,6 @@
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -50,46 +79,44 @@
   --color-background: var(--background);
   --color-sidebar: var(--background);
   --color-sidebar-foreground: var(--foreground);
-  --color-chart-1: var(--signal);
-  --radius-sm: var(--radius);
-  --radius-md: var(--radius);
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
-  --radius-2xl: var(--radius);
-  --radius-3xl: var(--radius);
-  --radius-4xl: var(--radius);
+  --color-chart-1: var(--accent);
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 14px;
+  --radius-2xl: 14px;
+  --radius-3xl: 14px;
+  --radius-4xl: 99px;
+  --shadow-sm: 0 0 0 1px #3f424d;
+  --shadow-md: 0 0 0 1px #595d6c, 0 6px 18px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 0 0 1px #9397ab, 0 16px 40px rgba(0, 0, 0, 0.65);
 }
 
 :root {
-  --board: #e6e3da;
-  --ink: #1b1f24;
-  --rule: #2a2e33;
-  --signal: #1f57a6;
-  --strip-idle: #f7f5ee;
-  --strip-running: #f1dc84;
-  --strip-passed: #cfe3cf;
-  --strip-failed: #efb3a8;
-  --strip-clearance: #bbd3ea;
+  --bg: #161826;
+  --surface: #232532;
+  --text: #e9e9ed;
+  --accent: #9184d9;
 
-  --background: var(--board);
-  --foreground: var(--ink);
-  --card: var(--strip-idle);
-  --card-foreground: var(--ink);
-  --popover: var(--strip-idle);
-  --popover-foreground: var(--ink);
-  --primary: var(--signal);
-  --primary-foreground: #f7f5ee;
-  --secondary: #d9d5c9;
-  --secondary-foreground: var(--ink);
-  --muted: #d9d5c9;
-  --muted-foreground: #4b5057;
-  --accent: var(--strip-clearance);
-  --accent-foreground: var(--ink);
-  --destructive: #9b2f1f;
-  --border: var(--rule);
-  --input: var(--rule);
-  --ring: var(--signal);
-  --radius: 2px;
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+  --primary: #796cbf;
+  --primary-foreground: #e7e5fe;
+  --secondary: #292b31;
+  --secondary-foreground: #e4e7f5;
+  --muted: #292b31;
+  --muted-foreground: #9397ab;
+  --accent-foreground: #e7e5fe;
+  --destructive: #e0918c;
+  --border: #3f424d;
+  --input: #3f424d;
+  --ring: #9184d9;
+  --radius: 8px;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -98,30 +125,45 @@
   }
   html {
     @apply font-sans;
+    font-size: 13px;
   }
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "tnum" 1;
+    font-feature-settings: "tnum" 1, "cv11" 1;
+  }
+  h1, h2, h3, h4 {
+    font-weight: 500;
   }
   a:focus-visible,
-  button:focus-visible {
-    outline: 2px solid var(--signal);
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  [role="radio"]:focus-visible {
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 }
 
-/* the active bay: a slow light sweep, like a strip being pushed along the bay */
+/* section label: 10.5px uppercase 0.14em */
+.label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--color-neutral-500);
+}
+.label-600 {
+  color: var(--color-neutral-600);
+}
+
+/* the working row / bay: a 6 s sweep */
 @keyframes bay-sweep {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
 }
-.bay-running {
-  background-image: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
-  background-size: 300% 100%;
-  animation: bay-sweep 6s linear infinite;
-}
-.strip-running {
-  background-image: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.45) 50%, transparent 60%);
+.bay-running,
+.strip-running,
+.row-running {
+  background-image: linear-gradient(105deg, transparent 35%, rgba(181, 171, 252, 0.14) 50%, transparent 65%);
   background-size: 300% 100%;
   animation: bay-sweep 6s linear infinite;
 }

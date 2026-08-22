@@ -18,6 +18,7 @@ spec:
         # a changed graph (ConfigMap) rolls the pod so the new pipeline is loaded
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
+      serviceAccountName: {{ include "orchestrator.fullname" . }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -41,6 +42,7 @@ spec:
             - { name: OTEL_SERVICE_NAME, value: {{ .Values.otelServiceName | quote }} }
             - { name: LOG_LEVEL,         value: {{ .Values.logLevel | quote }} }
             - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }
+            - { name: AGENTS_NAMESPACE,  value: {{ .Values.rbac.agentsNamespace | quote }} }
             {{- if .Values.postgres.enabled }}
             - { name: PGHOST, value: {{ .Values.database.host | default (printf "%s-postgres" .Release.Name) | quote }} }
             - { name: PGPORT, value: {{ .Values.database.port | quote }} }

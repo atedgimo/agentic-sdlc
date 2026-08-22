@@ -1,0 +1,34 @@
+{{- if .Values.rbac.enabled }}
+# Read-only access to the kagent objects behind the declared graph (the Agents page): Agents, ModelConfigs,
+# MCPServers and the agent Deployments' readiness — in the agents' namespace, for the orchestrator's ServiceAccount.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "orchestrator.fullname" . }}-agents-reader
+  namespace: {{ .Values.rbac.agentsNamespace }}
+  labels:
+    {{- include "orchestrator.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["kagent.dev"]
+    resources: ["agents", "modelconfigs", "mcpservers", "remotemcpservers"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "orchestrator.fullname" . }}-agents-reader
+  namespace: {{ .Values.rbac.agentsNamespace }}
+  labels:
+    {{- include "orchestrator.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "orchestrator.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ include "orchestrator.fullname" . }}-agents-reader
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

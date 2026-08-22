@@ -22,7 +22,7 @@ from typing import Any, Callable
 
 from pydantic import ValidationError
 
-from .models import GateResult
+from .models import GateCheck, GateResult
 from .schemas import ARTIFACTS, REQUIRED_KEY
 
 TESTS_PATH = re.compile(r"(^|/)tests?/")
@@ -87,22 +87,33 @@ def parse_verdict(text: str | None) -> dict[str, Any] | None:
 
 
 # ---- gates -------------------------------------------------------------------------
-def coder_evidence(events: Events, final_text: str = "", ctx: Ctx | None = None) -> GateResult:
-    reasons: list[str] = []
-    run = last_pytest(events)
-    if run is None:
-        reasons.append("no run_pytest evidence: the Coder never ran the tests")
-    elif not (run.get("response") or {}).get("passed"):
-        reasons.append(f"run_pytest did not pass: {_pytest_summary(run)}")
-    touched = sorted({p for p in written_paths(events) if TESTS_PATH.search(p)})
-    if touched:
-        reasons.append("test files were modified: " + ", ".join(touched))
+def _result(name: str, checks: list[GateCheck], tail: str, artifact: dict[str, Any] | None = None,
+            feedback: str | None = None) -> GateResult:
+    reasons = [c.detail or c.name for c in checks if not c.passed]
     passed = not reasons
-    feedback = None if passed else (
-        "Your previous attempt did not pass the Coder gate: " + "; ".join(reasons)
-        + ". Re-run run_pytest on the project after your changes and only finish when it reports passed=true."
-    )
-    return GateResult(name="coder_evidence", passed=passed, reasons=reasons, feedback=feedback)
+    fb = None if passed else (feedback or (tail.format(reasons="; ".join(reasons))))
+    return GateResult(name=name, passed=passed, reasons=reasons, feedback=fb, checks=checks, artifact=artifact if passed else None)
+
+
+def _pytest_checks(events: Events, who: str) -> tuple[list[GateCheck], dict[str, Any] | None]:
+    run = last_pytest(events)
+    ok = bool((run or {}).get("response", {}).get("passed")) if run else False
+    return [
+        GateCheck(name="run_pytest was run", passed=run is not None,
+                  detail=None if run is not None else f"no run_pytest evidence: the {who} never ran the tests"),
+        GateCheck(name="run_pytest passed", passed=ok,
+                  detail=(None if ok else (f"run_pytest did not pass: {_pytest_summary(run)}" if run else "run_pytest did not pass: not run"))),
+    ], run
+
+
+def coder_evidence(events: Events, final_text: str = "", ctx: Ctx | None = None) -> GateResult:
+    checks, _ = _pytest_checks(events, "Coder")
+    touched = sorted({p for p in written_paths(events) if TESTS_PATH.search(p)})
+    checks.append(GateCheck(name="no test file modified", passed=not touched,
+                            detail=None if not touched else "test files were modified: " + ", ".join(touched)))
+    return _result("coder_evidence", checks,
+                   "Your previous attempt did not pass the Coder gate: {reasons}. Re-run run_pytest on the project after your changes "
+                   "and only finish when it reports passed=true.")
 
 
 def coder_scope(events: Events, final_text: str = "", ctx: Ctx | None = None) -> GateResult:
@@ -110,54 +121,69 @@ def coder_scope(events: Events, final_text: str = "", ctx: Ctx | None = None) ->
     ctx = ctx or {}
     allowed: list[str] = list(ctx.get("files_allowed") or [])
     project = ctx.get("project")
-    reasons: list[str] = []
-    run = last_pytest(events)
-    if run is None:
-        reasons.append("no run_pytest evidence: the Coder never ran the tests")
-    elif not (run.get("response") or {}).get("passed"):
-        reasons.append(f"run_pytest did not pass: {_pytest_summary(run)}")
+    checks, _ = _pytest_checks(events, "Coder")
     if allowed:
         outside = sorted({p for p in written_paths(events) if not path_allowed(p, allowed, project)})
-        if outside:
-            reasons.append("files outside the task's allowed scope were written: " + ", ".join(outside)
-                           + f" (allowed: {', '.join(allowed)})")
+        checks.append(GateCheck(name="every write inside files_allowed", passed=not outside,
+                                detail=None if not outside else "files outside the task's allowed scope were written: " + ", ".join(outside)
+                                + f" (allowed: {', '.join(allowed)})"))
     else:
         touched = sorted({p for p in written_paths(events) if TESTS_PATH.search(p)})
-        if touched:
-            reasons.append("test files were modified: " + ", ".join(touched))
-    passed = not reasons
-    feedback = None if passed else (
-        "Your previous attempt did not pass the Coder gate: " + "; ".join(reasons)
-        + ". Only write the files listed as allowed, re-run run_pytest, and finish when it reports passed=true."
-    )
-    return GateResult(name="coder_scope", passed=passed, reasons=reasons, feedback=feedback)
+        checks.append(GateCheck(name="no test file modified", passed=not touched,
+                                detail=None if not touched else "test files were modified: " + ", ".join(touched)))
+    return _result("coder_scope", checks,
+                   "Your previous attempt did not pass the Coder gate: {reasons}. Only write the files listed as allowed, re-run "
+                   "run_pytest, and finish when it reports passed=true.")
 
 
 def testing_verdict(events: Events, final_text: str = "", ctx: Ctx | None = None) -> GateResult:
-    reasons: list[str] = []
-    run = last_pytest(events)
-    if run is None:
-        reasons.append("no run_pytest evidence: the Testing agent never ran the tests")
-    elif not (run.get("response") or {}).get("passed"):
-        reasons.append(f"run_pytest did not pass: {_pytest_summary(run)}")
+    checks, run = _pytest_checks(events, "Testing agent")
     verdict = parse_verdict(final_text)
-    if verdict is None:
-        reasons.append("no verdict JSON in the Testing agent's final answer")
-    elif str(verdict.get("verdict", "")).lower() != "pass":
-        failures = verdict.get("failures") or []
-        reasons.append("verdict: fail" + (f" — {'; '.join(map(str, failures))[:300]}" if failures else ""))
-    passed = not reasons
+    checks.append(GateCheck(name="verdict JSON in the final answer", passed=verdict is not None,
+                            detail=None if verdict is not None else "no verdict JSON in the Testing agent's final answer"))
+    is_pass = verdict is not None and str(verdict.get("verdict", "")).lower() == "pass"
+    failures = (verdict or {}).get("failures") or []
+    checks.append(GateCheck(name="verdict is pass", passed=is_pass,
+                            detail=None if is_pass else ("verdict: fail" + (f" — {'; '.join(map(str, failures))[:300]}" if failures else "")
+                                                         if verdict is not None else "no verdict")))
     feedback = None
-    if not passed:
+    if any(not c.passed for c in checks):
         parts = []
         if verdict and verdict.get("feedback_for_coder"):
             parts.append(str(verdict["feedback_for_coder"]))
-        if verdict and verdict.get("failures"):
-            parts.append("Failures: " + "; ".join(map(str, verdict["failures"])))
+        if failures:
+            parts.append("Failures: " + "; ".join(map(str, failures)))
         if run is not None and not (run.get("response") or {}).get("passed"):
             parts.append("pytest: " + _pytest_summary(run))
-        feedback = " ".join(parts) or "; ".join(reasons)
-    return GateResult(name="testing_verdict", passed=passed, reasons=reasons, feedback=feedback)
+        feedback = " ".join(parts) or None
+    return _result("testing_verdict", checks, "{reasons}", feedback=feedback)
+
+
+def _limit(model: Any, field: str, attr: str) -> int | None:
+    for m in getattr(model.model_fields[field], "metadata", []):
+        if hasattr(m, attr):
+            return int(getattr(m, attr))
+    return None
+
+
+def _plan_shape_checks(doc: dict[str, Any]) -> list[GateCheck]:
+    from .schemas import Plan, WorkItem
+
+    tasks = doc.get("tasks") or []
+    max_tasks = _limit(Plan, "tasks", "max_length")
+    max_files = _limit(WorkItem, "files_allowed", "max_length")
+    bad_title = [t.get("id") or "?" for t in tasks if not str(t.get("title") or "").strip()]
+    bad_files = [t.get("id") or "?" for t in tasks if not t.get("files_allowed")]
+    bad_ac = [t.get("id") or "?" for t in tasks if not t.get("acceptance_criteria")]
+    too_many = (max_tasks is not None and len(tasks) > max_tasks) or (
+        max_files is not None and any(len(t.get("files_allowed") or []) > max_files for t in tasks))
+    limit_label = (f"≤ {max_tasks} tasks" if max_tasks else "a bounded number of tasks") + (f", ≤ {max_files} files each" if max_files else "")
+    return [
+        GateCheck(name="every task has a title", passed=not bad_title, detail=None if not bad_title else "tasks without a title: " + ", ".join(bad_title)),
+        GateCheck(name="every task has files_allowed", passed=not bad_files, detail=None if not bad_files else "tasks without files_allowed: " + ", ".join(bad_files)),
+        GateCheck(name="every task has acceptance criteria", passed=not bad_ac, detail=None if not bad_ac else "tasks without acceptance criteria: " + ", ".join(bad_ac)),
+        GateCheck(name=limit_label, passed=not too_many, detail=None if not too_many else f"the plan exceeds {limit_label}"),
+    ]
 
 
 def _artifact_gate(kind: str) -> Callable[[Events, str, Ctx | None], GateResult]:
@@ -166,7 +192,7 @@ def _artifact_gate(kind: str) -> Callable[[Events, str, Ctx | None], GateResult]
 
     def gate(events: Events, final_text: str = "", ctx: Ctx | None = None) -> GateResult:
         ctx = ctx or {}
-        reasons: list[str] = []
+        checks: list[GateCheck] = []
         artifact: dict[str, Any] | None = None
         want = ctx.get("artifact_path")
         project = ctx.get("project")
@@ -185,23 +211,25 @@ def _artifact_gate(kind: str) -> Callable[[Events, str, Ctx | None], GateResult]
                     break
         if raw is None:
             raw = parse_last_json(final_text, key)
-        if raw is None:
-            reasons.append(f"no {kind} JSON (with a '{key}' key) written to {want or 'the artifact path'} or echoed at the end of the answer")
-        else:
+        checks.append(GateCheck(name=f"{kind} JSON found (written or echoed)", passed=raw is not None,
+                                detail=None if raw is not None else
+                                f"no {kind} JSON (with a '{key}' key) written to {want or 'the artifact path'} or echoed at the end of the answer"))
+        if raw is not None:
             try:
                 artifact = model.model_validate(raw).model_dump(mode="json")
+                checks.append(GateCheck(name=f"{kind} matches the schema", passed=True))
             except ValidationError as exc:
                 errs = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:8]]
-                reasons.append(f"{kind} does not match the schema: " + "; ".join(errs))
+                checks.append(GateCheck(name=f"{kind} matches the schema", passed=False, detail=f"{kind} does not match the schema: " + "; ".join(errs)))
+            if kind == "plan":
+                checks.extend(_plan_shape_checks(raw))
         if want:
-            if not any(path_allowed(p, [want], project) or p.endswith(want) for p in written_paths(events)):
-                reasons.append(f"no write_file evidence for {want} (the next agent reads it from the workspace)")
-        passed = not reasons
-        feedback = None if passed else (
-            f"Your previous {kind} did not pass the hand-off gate: " + "; ".join(reasons)
-            + f". Fix it, write it to {want or 'the required path'} with write_file, and repeat the full JSON as the last thing in your answer."
-        )
-        return GateResult(name=f"{kind}_schema", passed=passed, reasons=reasons, feedback=feedback, artifact=artifact if passed else None)
+            written = any(path_allowed(p, [want], project) or p.endswith(want) for p in written_paths(events))
+            checks.append(GateCheck(name=f"written to {want}", passed=written,
+                                    detail=None if written else f"no write_file evidence for {want} (the next agent reads it from the workspace)"))
+        return _result(f"{kind}_schema", checks,
+                       f"Your previous {kind} did not pass the hand-off gate: {{reasons}}. Fix it, write it to {want or 'the required path'} "
+                       "with write_file, and repeat the full JSON as the last thing in your answer.", artifact=artifact)
 
     gate.__name__ = f"{kind}_schema"
     return gate

@@ -257,7 +257,7 @@ function Decision({
 }
 
 /** A gated tool call (kagent paused the agent before it); the reviewer allows it, rejects it with a reason, or ends the task. */
-function ToolAsk({
+export function ToolAsk({
   task,
   note,
   setNote,

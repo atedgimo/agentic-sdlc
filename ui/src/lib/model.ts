@@ -1,5 +1,5 @@
 // Derives what the board shows from a Task: one state per bay, the holding-pattern counter, trace links.
-import type { Attempt, StepDef, Task } from "./types"
+import type { Attempt, StatusLine, StepDef, Task } from "./types"
 
 export type StageState = "na" | "idle" | "running" | "passed" | "failed" | "awaiting" | "escalated" | "cancelled"
 
@@ -196,3 +196,131 @@ export function fallbackStatus(task: Task, pipelines?: Record<string, StepDef[]>
       return "rejected — task cancelled"
   }
 }
+
+// ---- fleet rows: one pill per pipeline step ---------------------------------------------------
+export type PillState = "passed" | "running" | "loop" | "awaiting" | "failed" | "queued" | "na"
+export interface Pill {
+  key: string
+  label: string
+  state: PillState
+}
+
+export function pills(task: Task, pipelines?: Record<string, StepDef[]>): Pill[] {
+  const steps = stepsFor(task, pipelines)
+  const cur = currentStep(task, pipelines)
+  const loop = loopInfo(task, pipelines)
+  const out: Pill[] = []
+  const escalatedAt = task.state === "escalated" ? (task.escalation?.step ?? task.attempts.at(-1)?.step) : null
+  for (const d of steps) {
+    const attempts = task.attempts.filter((a) => a.step === d.step)
+    const last = attempts.at(-1)
+    let state: PillState = "queued"
+    let label = d.step
+    if (task.state === "completed") {
+      state = attempts.length ? "passed" : "na"
+      label = attempts.length ? `${d.step} ✓` : d.step
+    } else if (escalatedAt === d.step) {
+      state = "failed"
+      label = `${d.step} ✗ ${loop.n}/${loop.max}`
+    } else if (task.state === "awaiting_approval" && task.pending?.step === d.step) {
+      state = "awaiting"
+      label = task.pending?.kind === "tool" ? `${toolVerb(task.pending.tool)} · hold` : `${d.step} · hold`
+    } else if ((task.state === "running" || task.state === "queued") && cur === d.step) {
+      state = "running"
+    } else if (last && last.gate?.passed) {
+      state = "passed"
+      label = `${d.step} ✓`
+    } else if (last && last.gate && !last.gate.passed && task.state === "failed") {
+      state = "failed"
+      label = `${d.step} ✗`
+    } else if (last && last.gate && !last.gate.passed) {
+      state = "queued" // looped back — the loop pill tells the story
+    }
+    out.push({ key: d.step, label, state })
+    if (d.step === "implement" && loop.inLoop && task.loops > 0 && task.state !== "completed" && task.state !== "escalated") {
+      out.push({ key: "loop", label: `⟲ ${loop.n}/${loop.max}`, state: "loop" })
+    }
+  }
+  return out
+}
+
+export function liveDetail(task: Task, status?: StatusLine | null): string {
+  const item = task.cursor.work_item
+  const total = task.artifacts.plan?.tasks?.length ?? 0
+  switch (task.state) {
+    case "running":
+    case "queued":
+      if (item != null && total) return `item ${item + 1}/${total}`
+      return status ? status.text.slice(0, 60) : task.state
+    case "awaiting_approval":
+      return `on hold ${ago(task.pending?.since ?? task.updated_at)}`
+    case "escalated":
+      return `${failedAttempts(task).length} failed attempts`
+    case "completed":
+      return duration(task)
+    case "failed":
+      return "failed"
+    case "cancelled":
+      return "stopped"
+  }
+}
+
+export function ago(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return ""
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000))
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.round(s / 60)}m`
+  if (s < 86400) return `${Math.round(s / 3600)}h`
+  return `${Math.round(s / 86400)}d`
+}
+
+export function duration(task: Task): string {
+  const s = Math.max(0, Math.round((new Date(task.updated_at).getTime() - new Date(task.created_at).getTime()) / 1000))
+  return fmtSeconds(s)
+}
+
+export function fmtSeconds(s: number | null | undefined): string {
+  if (s == null) return "—"
+  const m = Math.floor(s / 60)
+  const r = Math.round(s % 60)
+  return m ? `${m}m ${String(r).padStart(2, "0")}s` : `${r}s`
+}
+
+export function money(usd: number | null | undefined, digits = 3): string {
+  if (usd == null || Number.isNaN(usd)) return "—"
+  return `$${usd.toFixed(digits)}`
+}
+
+export function fmtTokens(n: number | null | undefined): string {
+  if (n == null) return "—"
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`
+  return String(n)
+}
+
+export function clock(iso: string): string {
+  const d = new Date(iso)
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`
+}
+
+export function clockShort(iso: string): string {
+  return clock(iso).slice(0, 5)
+}
+
+/** Attempts of the loop group (implement ⟲ verify) for the task's current work item, oldest first. */
+export function loopAttempts(task: Task): Attempt[] {
+  const item = task.cursor.work_item
+  return task.attempts.filter((a) => (a.step === "implement" || a.step === "verify") && (item == null || a.work_item === item))
+}
+
+/** Split a strip's cost across its attempts by token share (the same rule the backend uses). */
+export function attemptCost(task: Task, a: Attempt, stripUsd: number | undefined): number | null {
+  if (stripUsd == null) return null
+  const totals = task.attempts.map((x) => x.summary?.usage?.total ?? 0)
+  const grand = totals.reduce((s, v) => s + v, 0)
+  if (!grand) return stripUsd / Math.max(1, task.attempts.length)
+  return (stripUsd * (a.summary?.usage?.total ?? 0)) / grand
+}
+
+export const AGENT_LABEL: Record<string, string> = { pdm: "PDM", architect: "Architect", techlead: "Tech lead", coder: "Coder", testing: "Testing" }
+export const agentLabel = (a: string) => AGENT_LABEL[a] ?? a

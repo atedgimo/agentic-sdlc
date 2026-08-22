@@ -30,4 +30,4 @@ async def test_demo_feature_runs_to_completion_with_one_loop(monkeypatch):
             assert "fail" in verdicts and verdicts[-1] == "pass"  # the first verify failed once → the holding pattern
             assert task["artifacts"]["plan"]["tasks"][1]["id"] == "T2"
             kinds = {e["type"] for e in app.state.orchestrator.hub.replay(0)}
-            assert kinds == {"task", "status"}
+            assert kinds == {"task", "status", "event"}

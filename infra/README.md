@@ -59,7 +59,7 @@ make feature FILE=requests/add-power-and-sqrt.md                        # step 6
 | `smoke-test` | `kagent invoke --agent hello` — **step 1 is done when this prints an answer** |
 
 Daily use: `make down` (stop VM, keep state) · `make vm-create` (resume) · `make kagent-status` ·
-`make ui-url` (kagent UI) · `make board-url` (the strip board, step 7) · `make vm-shell` (kubectl/cilium inside the VM).
+`make ui-url` (kagent UI) · `make board-url` (the board, steps 7–9) · `make vm-shell` (kubectl/cilium inside the VM).
 
 ### kagent UI
 
@@ -599,6 +599,79 @@ Live, real Coder on Vertex `gemini-2.5-flash`:
 - Rejecting with a reason does not guarantee the model obeys it: it may re-ask the identical call — the guard
   auto-rejects repeats; `Reject task` is always available.
 - `continue` inside a `case` that is not in a loop is a bash error — `make pending`'s tool branch learned that.
+
+## Step 9 — UI v2 from the mockups: seven screens in the Nocturne skin, and the backend they needed
+
+```
+/            Fleet          stat band · one row per strip with a pill per step · per-strip cost · Clearance rail · status stream
+/file        File a request the FeatureRequest form · "what will run" from /config · comparable cost from Langfuse + stats
+/clearance   Approval gate  spec / adr / plan / evidence tabs · structured gate checks · history · Approve — <next> / changes / reject
+/triage      Failure triage attempts side by side · pytest + feedback + escalation · diffstats · retry from Coder / Tech lead / Architect
+/agents      Agents & tools Agent CRDs from the cluster (RBAC) · requireApproval · calls per tool (Langfuse) · stat cards
+/cost        Cost & tokens  Langfuse metrics on ONE layer: KPIs · by agent first pass vs retries · daily · by model · top strips
+/audit       Audit          the persisted event log · filters · search · load earlier · export JSON
+/strips      Strips         the step-7 board inside the shell
+```
+
+The user's design handoff (`UI mockups for agentic-sdlc.zip`) fixed layout, density, hierarchy and copy; the skin was
+confirmed as **Nocturne as drawn** (dark, Inter + IBM Plex Mono, 8 px cards) — the step-7 light board's tokens are mapped
+onto it so the strip view survived the swap. [`../ui/README.md`](../ui/README.md) documents the screens and the tests.
+
+**What the backend gained** (the handoff's "endpoint readiness" column, closed):
+
+- **One cost layer** ([`cost.py`](../orchestrator/asdlc_orchestrator/cost.py)). Every LLM call was reported by four
+  instrumentation layers (the agent pod's `generate_content`, `gemini.generate_content`, `call_llm` spans and our own
+  `llm-turn` generations), so the ticker summed the same money ~4× ($0.39 vs $0.087 for the day). All cost queries now filter
+  `name contains "llm-turn"` — the orchestrator's generations, recorded from kagent's usage metadata and priced by Langfuse.
+  `GET /cost/strips` groups by trace id (Langfuse needs `row_limit` + `orderBy` for that dimension); `GET /cost/summary?range=`
+  attributes each trace's cost to attempts by token share and marks retries (an attempt that is not the first of its
+  step + work item), then rolls up per agent, per day (`timeDimension`) and per model. Generations are named
+  `"<agent> · llm-turn #n"` so Langfuse can group by agent on its own.
+- `GET /stats` ([`stats.py`](../orchestrator/asdlc_orchestrator/stats.py)): in flight, awaiting (incl. tool asks), escalated,
+  done today, gate pass rate over the last 40 gated attempts, typical duration.
+- **Structured gate checks** (`GateResult.checks`, [`gates.py`](../orchestrator/asdlc_orchestrator/gates.py)): every gate lists
+  its checks (`plan_schema`: document validates · every task has a title / files_allowed / acceptance criteria · ≤ 3 tasks ·
+  written to docs/plan.json); reasons are the failed checks. The approval gate shows them; scope drift vs. the ADR is computed
+  on the page (plan files not in `adr.files_touched`).
+- **Evidence for triage**: `attempt.evidence.pytest` (summary + output tail), and the ToolServer's `write_file` now returns
+  `lines_added` / `lines_removed` (difflib) → `summary.diffstat` per attempt.
+- **Retry from an earlier agent**: `POST /tasks/{id}/decision {"decision": "retry", "from_step": "design"}` rewinds the cursor,
+  drops the artifacts produced from that step on, resets the loop counter — the brief's hierarchical escalation, decided by
+  the human from triage.
+- **Cluster view** ([`k8s.py`](../orchestrator/asdlc_orchestrator/k8s.py), chart `serviceaccount.yaml` + `rbac.yaml`): the
+  orchestrator reads Agents, ModelConfigs, MCPServers and Deployments in the `kagent` namespace through the Kubernetes API
+  with its ServiceAccount (get/list only) — the Agents page shows models, tools, `requireApproval` and readiness as they are.
+- **Audit log** (`events` table, [`store.py`](../orchestrator/asdlc_orchestrator/store.py)): the engine persists structured
+  events (`filed · pause · approve · changes · cancel · retry · gate · escalate · tool · resume · done · failed`, with actor
+  `you` / agent / orchestrator) and publishes them on SSE as `event`; `GET /audit` filters, searches and pages (`before=`),
+  `GET /audit/export` downloads JSON. The SSE snapshot also carries recent status lines for the fleet's stream.
+- Demo backend: `/stats`, `/cost/*`, `/agents.cluster` (`DEMO_CLUSTER`) and `/audit` answer from its own tasks, so
+  `make board-e2e` covers all seven screens without a cluster.
+
+### Step-9 baseline (2026-08-22)
+
+`make orch-test` 96 passed; `make toolserver-test` 11 passed; `make board-e2e` 9 passed (25 s) over all seven screens on the
+demo backend. `make board-smoke` on <http://192.168.252.3:30086> (58 s, real agents): the request filed from `/file` appeared
+as a fleet row, `pill-spec` went working → hold with the PDM's tool lines in the status stream, `/clearance/<id>` showed the
+spec, `spec_schema` 3 of 3 checks and a trace link into this Langfuse, Approve started the Architect, the Cost page read
+Langfuse (one layer: today's "$0.087" where the old ticker said "$0.39"), the Agents page read the real CRDs
+(`git_commit` → `requireApproval`), the Audit page listed the run. Strip `f4e164dc81d1` is left on hold after design —
+`make cancel ID=f4e164dc81d1` clears it. Cluster stats at the time: 17 strips, 12 done today, gate pass rate 75 %,
+37 % of the week's spend on retries.
+
+### Step-9 traps
+
+- **Count cost once.** Langfuse prices every generation-like span with a model and usage — including the three the agent
+  pod's instrumentation emits for the same call. Filter to one layer, and say so on the page.
+- Grouping Langfuse metrics by `traceId` needs `config.row_limit` and `orderBy` on a measure ("high cardinality").
+- `/agents` probed every agent card over A2A sequentially; in the demo those hosts do not resolve and the page waited
+  on DNS. The probes are concurrent with a 3 s timeout now, and the demo skips them.
+- `auto_approve` covers step hand-offs only — the commit gate still pauses; the browser tests seed escalations by
+  answering those asks through the API.
+- Playwright's `framenavigated` fires for client-side route changes too; "no reload" is counted with `load` events.
+- The approval gate page redirects as soon as the strip is not paused — a test must wait for the *next* pause on the
+  fleet before opening it.
+- `implements` is a reserved word in strict-mode TypeScript.
 
 ## Troubleshooting
 

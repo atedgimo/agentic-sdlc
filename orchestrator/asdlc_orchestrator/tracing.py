@@ -77,15 +77,19 @@ def agent_observation(agent: str):
     return get_client().start_as_current_observation(as_type="agent", name=agent)
 
 
-def record_events(events: list[dict[str, Any]], model: str) -> None:
+def record_events(events: list[dict[str, Any]], model: str, agent: str | None = None) -> None:
+    """One generation per LLM turn (with kagent's usage → Langfuse prices it) and one tool observation per call.
+    Generation names carry the agent ("coder · llm-turn #2") so Langfuse metrics can be grouped by agent; the
+    `llm-turn` substring is what cost.py filters on — it is OUR layer, the agent pods' own spans are not counted."""
     if not configured():
         return
     from langfuse import get_client
 
     lf = get_client()
+    prefix = f"{agent} · " if agent else ""
     for e in events:
         if e["type"] == "llm":
-            name = f"llm-turn #{e['turn']}" + (" (final)" if e["text"] and not e["calls"] else "")
+            name = f"{prefix}llm-turn #{e['turn']}" + (" (final)" if e["text"] and not e["calls"] else "")
             with lf.start_as_current_observation(as_type="generation", name=name, model=model) as g:
                 g.update(
                     input={"tool_calls_requested": [c["name"] for c in e["calls"]]} if e["calls"] else None,

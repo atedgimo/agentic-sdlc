@@ -17,7 +17,9 @@ import tempfile
 from pathlib import Path
 from typing import Any, Protocol
 
-from .models import Task
+from datetime import datetime
+
+from .models import Event, Task
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +32,28 @@ class TaskRepository(Protocol):
     async def get(self, task_id: str) -> Task | None: ...
     async def list(self) -> list[Task]: ...
     async def save(self, task: Task) -> None: ...
+    async def append_event(self, event: Event) -> Event: ...
+    async def list_events(self, since: datetime | None = None, until: datetime | None = None, kinds: list[str] | None = None,
+                          q: str | None = None, before: int | None = None, limit: int = 50, task_id: str | None = None) -> list[Event]: ...
+
+
+def _event_matches(e: Event, since: datetime | None, until: datetime | None, kinds: list[str] | None, q: str | None,
+                   before: int | None, task_id: str | None) -> bool:
+    if since is not None and e.at < since:
+        return False
+    if until is not None and e.at > until:
+        return False
+    if kinds and e.kind not in kinds:
+        return False
+    if before is not None and (e.id is None or e.id >= before):
+        return False
+    if task_id and e.task_id != task_id:
+        return False
+    if q:
+        hay = " ".join([e.text, e.actor, e.kind, e.task_id or ""]).lower()
+        if q.lower() not in hay:
+            return False
+    return True
 
 
 class MemoryRepository:
@@ -37,6 +61,8 @@ class MemoryRepository:
 
     def __init__(self) -> None:
         self._tasks: dict[str, Task] = {}
+        self._events: list[Event] = []
+        self._next_event_id = 1
 
     async def init(self) -> None:
         return None
@@ -53,6 +79,18 @@ class MemoryRepository:
     async def save(self, task: Task) -> None:
         self._tasks[task.id] = task
 
+    async def append_event(self, event: Event) -> Event:
+        event = event.model_copy(update={"id": self._next_event_id})
+        self._next_event_id += 1
+        self._events.append(event)
+        return event
+
+    async def list_events(self, since: datetime | None = None, until: datetime | None = None, kinds: list[str] | None = None,
+                          q: str | None = None, before: int | None = None, limit: int = 50, task_id: str | None = None) -> list[Event]:
+        rows = [e for e in self._events if _event_matches(e, since, until, kinds, q, before, task_id)]
+        rows.sort(key=lambda e: (e.id or 0), reverse=True)
+        return rows[:limit]
+
 
 class JsonFileRepository(MemoryRepository):
     """MemoryRepository + snapshot of every change to a JSON file (write temp → rename)."""
@@ -68,6 +106,11 @@ class JsonFileRepository(MemoryRepository):
         await super().save(task)
         self._snapshot()
 
+    async def append_event(self, event: Event) -> Event:
+        event = await super().append_event(event)
+        self._snapshot()
+        return event
+
     def _load(self) -> None:
         if not self.path.exists():
             return
@@ -79,10 +122,17 @@ class JsonFileRepository(MemoryRepository):
                 log.warning("skipping unreadable task %s in %s: %s", (raw or {}).get("id"), self.path, str(exc)[:200])
                 continue
             self._tasks[t.id] = t
+        for raw in data.get("events", []):
+            try:
+                self._events.append(Event.model_validate(raw))
+            except Exception as exc:
+                log.warning("skipping unreadable event in %s: %s", self.path, str(exc)[:200])
+        self._next_event_id = max((e.id or 0) for e in self._events) + 1 if self._events else 1
 
     def _snapshot(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"tasks": [t.model_dump(mode="json") for t in sorted(self._tasks.values(), key=lambda t: t.created_at, reverse=True)]}
+        payload = {"tasks": [t.model_dump(mode="json") for t in sorted(self._tasks.values(), key=lambda t: t.created_at, reverse=True)],
+                   "events": [e.model_dump(mode="json") for e in self._events[-2000:]]}
         fd, tmp = tempfile.mkstemp(prefix=".tasks-", suffix=".json", dir=self.path.parent)
         try:
             with os.fdopen(fd, "w") as f:
@@ -108,6 +158,18 @@ class PostgresRepository:
         doc         jsonb NOT NULL
     );
     CREATE INDEX IF NOT EXISTS tasks_created_at_idx ON tasks (created_at DESC);
+    CREATE TABLE IF NOT EXISTS events (
+        id          bigserial PRIMARY KEY,
+        at          timestamptz NOT NULL,
+        kind        text NOT NULL,
+        task_id     text,
+        actor       text NOT NULL,
+        text        text NOT NULL,
+        data        jsonb NOT NULL DEFAULT '{}'::jsonb,
+        trace_url   text
+    );
+    CREATE INDEX IF NOT EXISTS events_at_idx ON events (at DESC);
+    CREATE INDEX IF NOT EXISTS events_task_idx ON events (task_id);
     """
 
     def __init__(self, import_from: str | os.PathLike[str] | None = None, connect_retries: int = 20,
@@ -184,3 +246,41 @@ class PostgresRepository:
     async def count(self) -> int:
         async with self._pool.acquire() as con:
             return int(await con.fetchval("SELECT count(*) FROM tasks"))
+
+    async def append_event(self, event: Event) -> Event:
+        async with self._pool.acquire() as con:
+            new_id = await con.fetchval(
+                """INSERT INTO events (at, kind, task_id, actor, text, data, trace_url)
+                   VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) RETURNING id""",
+                event.at, event.kind, event.task_id, event.actor, event.text, json.dumps(event.data), event.trace_url)
+        return event.model_copy(update={"id": int(new_id)})
+
+    async def list_events(self, since: datetime | None = None, until: datetime | None = None, kinds: list[str] | None = None,
+                          q: str | None = None, before: int | None = None, limit: int = 50, task_id: str | None = None) -> list[Event]:
+        where: list[str] = []
+        args: list[Any] = []
+
+        def arg(v: Any) -> str:
+            args.append(v)
+            return f"${len(args)}"
+
+        if since is not None:
+            where.append(f"at >= {arg(since)}")
+        if until is not None:
+            where.append(f"at <= {arg(until)}")
+        if kinds:
+            where.append(f"kind = ANY({arg(kinds)}::text[])")
+        if before is not None:
+            where.append(f"id < {arg(before)}")
+        if task_id:
+            where.append(f"task_id = {arg(task_id)}")
+        if q:
+            where.append(f"(text ILIKE {arg('%' + q + '%')} OR actor ILIKE {arg('%' + q + '%')} OR kind ILIKE {arg('%' + q + '%')} OR task_id ILIKE {arg('%' + q + '%')})")
+        sql = "SELECT id, at, kind, task_id, actor, text, data, trace_url FROM events"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += f" ORDER BY id DESC LIMIT {arg(limit)}"
+        async with self._pool.acquire() as con:
+            rows = await con.fetch(sql, *args)
+        return [Event(id=r["id"], at=r["at"], kind=r["kind"], task_id=r["task_id"], actor=r["actor"], text=r["text"],
+                      data=json.loads(r["data"]) if isinstance(r["data"], str) else dict(r["data"] or {}), trace_url=r["trace_url"]) for r in rows]
