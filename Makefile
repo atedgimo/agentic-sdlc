@@ -131,6 +131,58 @@ apply-openrouter: ## (Optional) Apply the OpenRouter ModelConfig + agent (needs 
 smoke-test: ## Invoke the hello agent once — the step-1 exit criterion (AGENT=… PROMPT=… to override)
 	@$(SCRIPTS)/smoke-test.sh
 
+##@ Coder (step 2): ToolServer via kmcp + Coder agent
+
+TOOLSERVER_IMAGE ?= asdlc/toolserver:dev
+TASK ?= In sample-project, make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.
+
+kmcp-cli: ## Install the kmcp CLI (kagent's MCP server tooling) into /opt/homebrew/bin if missing
+	@command -v kmcp >/dev/null && echo "kmcp already installed: $$(kmcp --version)" || \
+	 (curl -fsSL https://raw.githubusercontent.com/kagent-dev/kmcp/refs/heads/main/scripts/get-kmcp.sh | KMCP_INSTALL_DIR=/opt/homebrew/bin bash -s -- --no-sudo)
+
+toolserver-test: ## Run the ToolServer unit tests on the host (uv)
+	@cd toolserver && uv run pytest -q
+
+toolserver-build: ## Build the ToolServer image with kmcp (Docker, linux/arm64)
+	@kmcp build --project-dir toolserver -t $(TOOLSERVER_IMAGE) --platform linux/arm64
+
+toolserver-load: ## Load the image into the k3s node (docker save → multipass transfer → ctr import)
+	@IMAGE=$(TOOLSERVER_IMAGE) $(SCRIPTS)/toolserver-load.sh
+
+toolserver-manifest: ## Regenerate toolserver/k8s/base/mcpserver.yaml with `kmcp deploy --dry-run`
+	@kmcp deploy --file toolserver/kmcp.yaml --image $(TOOLSERVER_IMAGE) --namespace $(NS) --transport http \
+	   --port 3000 --no-inspector --dry-run -o toolserver/k8s/base/mcpserver.yaml
+	@echo "wrote toolserver/k8s/base/mcpserver.yaml (kustomize patch in toolserver/k8s/ adds the workspace volume)"
+
+toolserver-deploy: ## Apply PVC + MCPServer (kustomize) and wait for the pod; show discovered tools
+	@$(KUBECTL) apply -k toolserver/k8s
+	@$(KUBECTL) -n $(NS) rollout status deploy/toolserver --timeout=180s
+	@echo; $(KUBECTL) -n $(NS) get mcpserver,remotemcpserver 2>/dev/null
+	@echo; echo "discovered tools:"; $(KUBECTL) -n $(NS) get remotemcpserver toolserver -o jsonpath='{range .status.discoveredTools[*]}{"  - "}{.name}{"\n"}{end}' 2>/dev/null || true
+
+toolserver-redeploy: toolserver-build toolserver-load ## Rebuild, reload and restart the ToolServer
+	@$(KUBECTL) -n $(NS) rollout restart deploy/toolserver
+	@$(KUBECTL) -n $(NS) rollout status deploy/toolserver --timeout=180s
+
+workspace-reset: ## Re-seed /workspace/sample-project (fresh git repo, 2 failing tests)
+	@$(KUBECTL) -n $(NS) exec deploy/toolserver -- python src/seed.py --force
+
+workspace-shell: ## Shell inside the ToolServer pod (workspace at /workspace)
+	@$(KUBECTL) -n $(NS) exec -it deploy/toolserver -- bash
+
+workspace-pytest: ## Run pytest on /workspace/sample-project inside the ToolServer pod
+	@$(KUBECTL) -n $(NS) exec deploy/toolserver -- sh -c 'cd /workspace/sample-project && PYTHONPATH=. python -m pytest -q -p no:cacheprovider && git log --oneline | head -5'
+
+coder-apply: ## Apply the Coder Agent CRD (agents/coder/) and wait until Ready
+	@$(KUBECTL) apply -f agents/coder/
+	@$(KUBECTL) -n $(NS) wait --for=condition=Ready agent/coder --timeout=180s
+	@$(KUBECTL) -n $(NS) get agent coder
+
+coder-task: ## Give the Coder one task (TASK="..." to override) — the step-2 exit criterion
+	@AGENT=coder INVOKE_TIMEOUT=5m PROMPT="$(TASK)" $(SCRIPTS)/smoke-test.sh
+
+coder-up: kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-deploy workspace-reset coder-apply coder-task ## Everything for step 2, in order
+
 ##@ Lifecycle
 
 up: check-tools vm-create k3s-install kubeconfig kagent-cli kagent-install apply smoke-test ## Everything: VM → k3s+Cilium → kubeconfig → kagent → agent → smoke test
@@ -145,4 +197,6 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
 .PHONY: help check-tools vm-create vm-start vm-stop vm-shell vm-ip vm-destroy \
         k3s-install k3s-uninstall kubeconfig cluster-status hubble \
         kagent-cli kagent-install kagent-uninstall kagent-status dashboard ui-url \
-        apply apply-openrouter smoke-test up down nuke
+        apply apply-openrouter smoke-test up down nuke \
+        kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-manifest toolserver-deploy \
+        toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up

@@ -42,7 +42,7 @@ fi
 log "Invoking '$AGENT': $PROMPT"
 kubectl config use-context "$KUBE_CONTEXT" >/dev/null
 # The CLI prints the A2A task as JSON and exits 0 even when the task failed — judge by status.state.
-out="$(kagent invoke --agent "$AGENT" --namespace "$NS" --task "$PROMPT" --timeout 2m 2>&1)" || true
+out="$(kagent invoke --agent "$AGENT" --namespace "$NS" --task "$PROMPT" --timeout "${INVOKE_TIMEOUT:-2m}" 2>&1)" || true
 state="$(printf '%s' "$out" | jq -r '.status.state // empty' 2>/dev/null || true)"
 reply="$(printf '%s' "$out" | jq -r '[.. | objects | select(.role? == "agent") | .parts[]? | .text?] | map(select(. != null)) | last // empty' 2>/dev/null || true)"
 
@@ -55,7 +55,7 @@ log "VM memory headroom"
 vm_exec free -h
 
 if [ "$state" = "completed" ] && [ -n "$reply" ]; then
-  ok "smoke test PASSED — step 1 exit criterion met"
+  ok "smoke test PASSED — agent '$AGENT' completed the task"
 else
   warn "raw CLI output:"; printf '%s\n' "$out" | head -c 2000; echo
   warn "recent controller errors:"

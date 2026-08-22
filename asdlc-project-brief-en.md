@@ -65,6 +65,14 @@ Unlike the other four, the Coder agent benefits from a dedicated coding harness 
 - **Wrapping for kagent**: the chosen harness is wrapped as our own MCP ToolServer/A2A endpoint — not relying on native integration (doesn't yet exist for any of the candidates)
 - This choice is relevant **only to Coder** — the other four agents (PDM/Architect/Tech Lead/Testing) don't need a coding harness, just LLM+prompt+tools focused on their task
 
+## ToolServer — Build with kmcp
+- Instead of hand-writing a Dockerfile + Deployment/Service manifests for the Coder's MCP ToolServer, use **kmcp** — kagent's CLI + Kubernetes controller for MCP servers (the controller ships with kagent: `kmcp.enabled=true`)
+- **Flow**: `kmcp init python` (FastMCP) or `kmcp init go` (MCP Go) scaffolds the project → implement `read_file` / `write_file` / `run_pytest` / `git_commit` as plain functions with type hints + docstrings (that *is* the tool schema) → `kmcp build` packages it as a container (no manual Dockerfile) → `kmcp deploy` creates the `MCPServer` CRD and the controller rolls out the Deployment + Service
+- Supports stdio / HTTP / SSE transports; env vars (API keys, etc.) come from Kubernetes Secrets, not baked into the image; the same `MCPServer` YAML is committed under `infra/` so it stays a kubectl/GitOps workflow like the agents
+- The Coder `Agent` CRD then references it: `tools: [{type: McpServer, mcpServer: {name, kind, toolNames: [...]}}]` — tool names are discovered by the controller and listed in the server's `status`; `requireApproval` on `write_file` is the hook for HITL later
+- **Two directions of one protocol**: kmcp brings MCP tools *into* kagent; kagent also exposes every running agent *as* an MCP server on the control plane's `/mcp` endpoint (controller port 8083) — so IDEs, other agents or the orchestrator can call our agents as tools with the same client code
+- What still gets hand-written: the tool functions themselves, the workspace volume the tools operate on, and the `Agent` CRD
+
 ## Model/Token Source
 - Two options supported via `ModelConfig`: Anthropic directly (`Secret` with API key) or Google Vertex AI
 - **Vertex AI**: requires enabling the Vertex AI API + Application Default Credentials (ADC) — a Service Account key file injected as a `Secret` (not Workload Identity, which is only available inside GCP). `ModelConfig` of type `AnthropicVertexAI` with `projectID`+`location`

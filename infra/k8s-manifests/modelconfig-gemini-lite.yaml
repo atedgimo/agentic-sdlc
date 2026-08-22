@@ -1,0 +1,14 @@
+# Lighter Gemini model for tool-heavy agents (the Coder). Google's free tier caps
+# gemini-3.6-flash at 5 requests/minute — too few for a write→test→fix loop where
+# every tool call is one model request. flash-lite has a higher free RPM.
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: gemini-flash-lite
+  namespace: kagent
+spec:
+  provider: Gemini
+  model: gemini-3.5-flash-lite
+  apiKeySecret: kagent-gemini
+  apiKeySecretKey: GOOGLE_API_KEY
+  gemini: {}
