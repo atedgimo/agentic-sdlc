@@ -24,7 +24,7 @@ langfuse:
   secretName: langfuse-keys  # created by infra/scripts/langfuse-keys-secret.sh; all keys optional
   baseUrl: http://langfuse-web.langfuse.svc.cluster.local:3000
 
-coderModel: gemini-3.5-flash-lite
+coderModel: gemini-2.5-flash      # label on Langfuse generations — must match the agents' real model and Langfuse's price table
 otelServiceName: orchestrator
 logLevel: info
 
