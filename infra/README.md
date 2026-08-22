@@ -503,6 +503,11 @@ $0.00 → $0.09 during the run (Langfuse's `sum(totalCost)` for the day: $0.11 a
   without text is *not* a silent failure: the gate judges it, the engine does not re-run it.
 - `task.loops` is the budget of one loop group (implement ↔ verify); it resets when the pipeline moves to a new step —
   before the fix the design stage's one failure showed up as `attempt 2/4` on the Coder's first attempt.
+- **Testing needs the change list, not the tree.** The verifier flagged `tests/test_power.py` / `tests/test_sqrt.py` —
+  written by the *previous* feature — as "unauthorized files created" although the Coder had written nothing. Every
+  attempt now records its `write_file` paths and commits (`summary.writes` / `summary.commits`), the verify prompt hands
+  Testing that list as the only scope evidence, and the Clearance rail shows it ("wrote: …"). Re-verification of the same
+  work item passed in 15 s. Longer term: a read-only `git_diff` tool on the ToolServer would make the evidence git's.
 - Keep a just-filed strip selected even before its first SSE event arrives — otherwise the default-selection logic snaps
   back to the newest existing strip and the rail shows no buttons.
 
