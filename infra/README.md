@@ -1,4 +1,4 @@
-# ASDLC infrastructure — step 1
+# ASDLC infrastructure — steps 1–2
 
 Local Kubernetes for the agentic-SDLC project: a Multipass VM running **k3s + Cilium**, with
 **kagent** installed via Helm, one `ModelConfig` and one smoke-test `Agent`.
@@ -37,7 +37,8 @@ If you also run OrbStack/Docker Desktop Kubernetes, stop it first.
 
 ```bash
 cp .env.example .env          # fill GOOGLE_API_KEY (and optionally OPENROUTER_API_KEY)
-make up                       # ≈ 5–10 min on first run (image pulls)
+make up                       # step 1: ≈ 5–10 min on first run (image pulls)
+make coder-up                 # step 2: ToolServer (kmcp) + Coder agent + one coding task
 ```
 
 `make up` runs, in order — each target is idempotent and can be run alone:
@@ -104,6 +105,59 @@ infra/
   k8s-manifests/              ModelConfig + Agent CRDs (applied by `make apply`)
     optional/                 OpenRouter variants (`make apply-openrouter`)
 ```
+
+## Step 2 — Coder agent + ToolServer (kmcp)
+
+```
+make coder-task ─► kagent CLI ─► controller (A2A) ─► Agent "coder" pod (Gemini)
+                                                       │ MCP streamable-http  http://toolserver.kagent.svc:3000/mcp
+                                                       ▼
+                                     MCPServer "toolserver" (kmcp-built image)  ─ list_files · read_file · write_file · run_pytest · git_commit
+                                                       │
+                                     PVC coder-workspace → /workspace/sample-project (git repo, seeded)
+```
+
+The ToolServer is **built and deployed with kmcp** (kagent's MCP tooling) rather than hand-written
+manifests — see [`../toolserver/README.md`](../toolserver/README.md) and the brief's
+"ToolServer — Build with kmcp" section. Two directions of one protocol: kmcp brings MCP tools *into*
+kagent; kagent also exposes every agent *as* an MCP server on the controller's `:8083/mcp`.
+
+| Target | What it does |
+|---|---|
+| `kmcp-cli` | installs `kmcp` into `/opt/homebrew/bin` (no sudo) |
+| `toolserver-test` / `-build` / `-load` / `-deploy` | host tests → `kmcp build` → image into k3s (no registry) → `kubectl apply -k toolserver/k8s` |
+| `toolserver-manifest` | regenerates `toolserver/k8s/base/mcpserver.yaml` with `kmcp deploy --dry-run` |
+| `workspace-reset` / `-shell` / `-pytest` | seed, inspect, or test `/workspace/sample-project` inside the ToolServer pod |
+| `coder-apply` | `agents/coder/agent.yaml` — Agent with `tools: [{type: McpServer, mcpServer: {name: toolserver, kind: MCPServer}}]` |
+| `coder-task` | one bounded task (`TASK="..."` to override); **step 2 is done when it ends `completed` and `make workspace-pytest` is green** |
+| `coder-up` | all of the above in order |
+
+Notes: the image is loaded into the node with `imagePullPolicy: Never` (a registry arrives with CI/CD);
+the `MCPServer` CR is referenced directly by `kind: MCPServer` (kmcp 0.3 does not generate a
+`RemoteMCPServer`); Gemini free-tier rate limits can 429 a multi-call loop — `make apply-openrouter`
+gives a second free model.
+
+### Step-2 baseline (2026-08-22)
+
+```
+$ make coder-task                       # model: gemini-3.5-flash-lite (ModelConfig gemini-flash-lite)
+  task state : completed
+  agent reply: Files changed: sample-project/calc.py — added multiply(a, b); divide() now raises
+               ValueError on b == 0. Final pytest summary: 5 passed. Commit ID: 00df78f
+$ make workspace-pytest
+5 passed in 0.01s
+00df78f Implement multiply function and raise ValueError on division by zero in divide
+0c97113 seed: sample-project with 2 failing tests
+```
+Two consecutive runs after `make workspace-reset`: both `completed`, ~10 s each, ~11 tool calls per run
+(list_files → read_file ×2 → write_file → run_pytest → git_commit), no 429s. ToolServer pod idle ≈ 60 MiB;
+VM at 2.5 GiB used.
+
+What did not work: `gemini-3.6-flash` (free tier = **5 requests/minute**) — the loop made 6 tool calls
+and died with 429 RESOURCE_EXHAUSTED before committing, although `calc.py` was already fixed. `ModelConfig`
+has no retry knob, hence the separate lite model for tool-heavy agents. Model IDs must be taken from the
+API (`curl "https://generativelanguage.googleapis.com/v1beta/models?key=$GOOGLE_API_KEY"`), not guessed
+(`gemini-3.6-flash-lite` does not exist).
 
 ## Troubleshooting
 
