@@ -124,6 +124,12 @@ from the previous install fooled the kubelet. `make k3s-uninstall` removes it no
 **`make k3s-install` right after `multipass restart`** → scripts wait up to 2 min for the VM to be
 reachable over SSH; "VM is Restarting" is normal for the first ~30 s.
 
+**Scripting `multipass exec` yourself** → two rules, both learned the hard way (see `infra/scripts/lib.sh`):
+never redirect the *host* side of `multipass exec` to `/dev/null` (it hangs forever — silence inside the
+guest instead, `vm_quiet`), and give every call a hard cap (`VM_EXEC_TIMEOUT`, default 600 s, via `perl alarm`
+because macOS has no `timeout`). Don't `kubectl wait … pod --all` in kube-system either: the k3s Helm-install
+Job pods finish as `Completed` and never become Ready.
+
 **Node NotReady right after `k3s-install`** → expected until Cilium is up; the script waits on
 `cilium status --wait`. Check with `make cluster-status` or `make vm-shell` → `cilium status`.
 

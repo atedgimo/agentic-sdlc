@@ -24,7 +24,7 @@ else
 fi
 
 log "Guest resources"
-multipass exec "$VM_NAME" -- bash -s <<'EOF'
+vm_script <<'EOF'
 . /etc/os-release
 echo "  os:    $PRETTY_NAME ($(uname -m))"
 echo "  cpus:  $(nproc)"
