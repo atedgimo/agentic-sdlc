@@ -21,7 +21,7 @@ export default defineConfig({
     {
       command: "uv run python -m asdlc_orchestrator.demo",
       cwd: "../orchestrator",
-      env: { DEMO_DELAY: "0.25", DEMO_TESTING_FAIL_FIRST: "1", SSE_DROP_EVERY: "8", SSE_KEEPALIVE_SECONDS: "5", PORT: "8080", HOST: "127.0.0.1" },
+      env: { DEMO_DELAY: "0.25", DEMO_TESTING_FAIL_FIRST: "1", SSE_DROP_EVERY: "12", SSE_KEEPALIVE_SECONDS: "5", PORT: "8080", HOST: "127.0.0.1" },
       url: "http://127.0.0.1:8080/healthz",
       reuseExistingServer: false,
       timeout: 60_000,

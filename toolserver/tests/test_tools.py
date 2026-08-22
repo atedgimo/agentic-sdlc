@@ -40,9 +40,16 @@ def test_all_tools_discovered(tools: dict) -> None:
 
 def test_write_then_read_roundtrip(tools: dict, workspace: Path) -> None:
     out = tools["write_file"].fn("a/b/hello.txt", "hi there\n")
-    assert out == {"path": "a/b/hello.txt", "bytes": 9, "created": True}
+    assert out == {"path": "a/b/hello.txt", "bytes": 9, "created": True, "lines_added": 1, "lines_removed": 0}
     assert tools["read_file"].fn("a/b/hello.txt") == "hi there\n"
-    assert tools["write_file"].fn("a/b/hello.txt", "x")["created"] is False
+    again = tools["write_file"].fn("a/b/hello.txt", "x")
+    assert again["created"] is False and (again["lines_added"], again["lines_removed"]) == (1, 1)
+
+
+def test_write_file_reports_a_diffstat(tools: dict, workspace: Path) -> None:
+    tools["write_file"].fn("calc.py", "a\nb\nc\n")
+    out = tools["write_file"].fn("calc.py", "a\nB\nc\nd\ne\n")  # one line changed (+1/−1), two added
+    assert (out["lines_added"], out["lines_removed"]) == (3, 1)
 
 
 @pytest.mark.parametrize("bad", ["../escape.txt", "/etc/passwd", "a/../../escape.txt"])

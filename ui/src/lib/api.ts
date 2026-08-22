@@ -1,4 +1,4 @@
-import type { Config, DecisionKind, Task } from "./types"
+import type { AgentsView, AuditEvent, Config, CostStrips, CostSummary, DecisionKind, Stats, Task } from "./types"
 
 // Everything goes through /api — Vite proxies it in development, nginx in the cluster.
 const BASE = "/api"
@@ -23,8 +23,42 @@ export const getTasks = () => request<Task[]>("/tasks")
 export const getCost = (sinceIso: string) =>
   request<{ usd: number | null; since: string; source: "langfuse" | "demo" | "unavailable" }>(`/cost?since=${encodeURIComponent(sinceIso)}`)
 
-export const decide = (taskId: string, decision: DecisionKind, comment?: string) =>
-  request<Task>(`/tasks/${taskId}/decision`, { method: "POST", body: JSON.stringify({ decision, comment: comment || null }) })
+export const decide = (taskId: string, decision: DecisionKind, comment?: string, fromStep?: string) =>
+  request<Task>(`/tasks/${taskId}/decision`, {
+    method: "POST",
+    body: JSON.stringify({ decision, comment: comment || null, from_step: fromStep || null }),
+  })
+
+export const getStats = () => request<Stats>("/stats")
+export const getCostStrips = (range = "30d") => request<CostStrips>(`/cost/strips?range=${range}`)
+export const getCostSummary = (range: "today" | "7d" | "30d", sinceIso?: string) =>
+  request<CostSummary>(`/cost/summary?range=${range}${sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : ""}`)
+export const getAgents = () => request<AgentsView>("/agents")
+
+export interface AuditQuery {
+  kinds?: string[]
+  q?: string
+  before?: number | null
+  since?: string
+  limit?: number
+}
+
+export function auditParams(p: AuditQuery): string {
+  const u = new URLSearchParams()
+  if (p.kinds?.length) u.set("kinds", p.kinds.join(","))
+  if (p.q) u.set("q", p.q)
+  if (p.before) u.set("before", String(p.before))
+  if (p.since) u.set("since", p.since)
+  if (p.limit) u.set("limit", String(p.limit))
+  const s = u.toString()
+  return s ? `?${s}` : ""
+}
+
+export const getAudit = (p: AuditQuery) => request<{ events: AuditEvent[]; next_before: number | null }>(`/audit${auditParams(p)}`)
+export const auditExportUrl = (p: AuditQuery) => `${BASE}/audit/export${auditParams({ kinds: p.kinds, q: p.q, since: p.since })}`
+
+export const submitTask = (goal: string, project: string) =>
+  request<{ id: string; state: string; pipeline: string }>("/tasks", { method: "POST", body: JSON.stringify({ goal, project, pipeline: "code" }) })
 
 export interface NewFeature {
   title: string

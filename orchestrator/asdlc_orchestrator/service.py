@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable, Protocol
 from . import gates, hitl, policy, prompts, tracing
 from .events import EventHub
 from .a2a import A2AClient, final_text, history_to_events, summarize
-from .models import Attempt, Decision, GateResult, Pending, Task, TaskSpec, TaskState, ToolDecision, ToolRequest, utcnow
+from .models import Attempt, Decision, Event, GateResult, Pending, Task, TaskSpec, TaskState, ToolDecision, ToolRequest, utcnow
 from .registry import Pipeline, PipelineStep
 from .store import TaskRepository
 
@@ -107,6 +107,11 @@ class Orchestrator:
         task.cursor.pipeline = name
         task.max_loops = spec.max_loops if spec.max_loops is not None else (self.pipeline.max_loops(name) if name != "adhoc" else 0)
         await self.repo.save(task)
+        src = spec.request.source if spec.request else "api"
+        await self._event("filed", task, "you" if src == "ui" else "system",
+                          f"{'feature request' if spec.request else 'task'} from the {src} — pipeline {name}"
+                          + (", auto_approve on" if spec.auto_approve else ""),
+                          {"pipeline": name, "source": src, "goal": (spec.goal or "")[:200]})
         return task
 
     async def run_task(self, task_id: str) -> Task:
@@ -118,13 +123,13 @@ class Orchestrator:
             task = await self.advance(task_id)
         return task
 
-    async def decide(self, task_id: str, decision: str, comment: str | None = None) -> Task:
+    async def decide(self, task_id: str, decision: str, comment: str | None = None, from_step: str | None = None) -> Task:
         task = await self.repo.get(task_id)
         if task is None:
             raise KeyError(task_id)
         step_name = task.pending.step if task.pending else (task.escalation or {}).get("step", "")
         attempt_n = task.pending.attempt_n if task.pending else (task.last_attempt.n if task.last_attempt else None)
-        rec = Decision(step=step_name, attempt_n=attempt_n, decision=decision, comment=comment)  # type: ignore[arg-type]
+        rec = Decision(step=step_name, attempt_n=attempt_n, decision=decision, comment=comment, from_step=from_step)  # type: ignore[arg-type]
         if task.pending is not None and task.pending.kind == "tool":
             return await self._decide_tool(task, decision, comment, rec)
         if decision == "approve":
@@ -145,6 +150,8 @@ class Orchestrator:
         elif decision == "retry":
             if task.state is not TaskState.escalated:
                 raise ValueError(f"retry: task is {task.state}, not escalated")
+            if from_step:
+                self._rewind(task, from_step)  # hierarchical escalation: send it back to an earlier agent
             task.loops = 0
             task.escalation = None
             task.feedback = f"Requested by the human reviewer: {comment}" if comment else task.feedback
@@ -158,9 +165,28 @@ class Orchestrator:
             raise ValueError(f"unknown decision {decision!r}")
         task.decisions.append(rec)
         await self._save(task)
-        self._status(task, {"approve": f"approved after {step_name}", "changes": f"changes requested after {step_name}",
-                            "retry": "retrying after escalation", "cancel": "rejected — task cancelled"}[decision])
+        text = {"approve": f"approved after {step_name}", "changes": f"changes requested after {step_name}",
+                "retry": f"retrying after escalation{' from ' + from_step if from_step else ''}", "cancel": "rejected — task cancelled"}[decision]
+        self._status(task, text)
+        await self._event(decision, task, "you", text + (f' — "{comment[:160]}"' if comment else " — no note"),
+                          {"step": step_name, "attempt_n": attempt_n, "from_step": from_step})
         return task
+
+    def _rewind(self, task: Task, from_step: str) -> None:
+        """Move the cursor back to `from_step` (retry from an earlier agent); artifacts produced from that step on are
+        dropped so the re-run regenerates them; the work item is kept only inside the per-work-item block."""
+        steps = self._steps(task)
+        idx = next((i for i, st in enumerate(steps) if st.step == from_step), None)
+        if idx is None:
+            raise ValueError(f"retry: unknown step {from_step!r} for pipeline {task.cursor.pipeline!r}")
+        if idx > task.cursor.step_index:
+            raise ValueError(f"retry: {from_step!r} is after the current step {steps[task.cursor.step_index].step!r}")
+        for st in steps[idx:]:
+            if st.artifact_kind:
+                task.artifacts.set(st.artifact_kind, None)  # type: ignore[arg-type]
+        task.cursor.step_index = idx
+        if not steps[idx].per_work_item:
+            task.cursor.work_item = None
 
     async def _decide_tool(self, task: Task, decision: str, comment: str | None, rec: Decision) -> Task:
         """A human answers a gated tool call. approve → the agent run resumes and the tool executes; changes (comment
@@ -197,6 +223,7 @@ class Orchestrator:
         task.decisions.append(rec)
         await self._save(task)
         self._status(task, text)
+        await self._event(decision, task, "you", text, {"tool": pend.tool.name, "attempt_n": pend.attempt_n, "kind": "tool"})
         return task
 
     async def recover(self) -> list[str]:
@@ -214,6 +241,20 @@ class Orchestrator:
                 await self._save(task)
                 ids.append(task.id)
         return ids
+
+    # ---- audit events ---------------------------------------------------------------------
+    async def _event(self, kind: str, task: Task | None, actor: str, text: str, data: dict[str, Any] | None = None) -> None:
+        """One persisted audit row + an SSE `event` frame. Never lets persistence trouble break the engine."""
+        trace_url = None
+        if task is not None:
+            last = task.last_attempt
+            trace_url = (last.trace_url if last else None) or tracing.trace_url(task.trace_id)
+        ev = Event(kind=kind, task_id=task.id if task else None, actor=actor, text=text[:500], data=data or {}, trace_url=trace_url)
+        try:
+            ev = await self.repo.append_event(ev)
+        except Exception as exc:
+            log.warning("could not persist audit event (%s): %s", kind, exc)
+        self.hub.publish({"type": "event", "event": ev.model_dump(mode="json")})
 
     # ---- live status -----------------------------------------------------------------
     def _status(self, task: Task, text: str) -> None:
@@ -301,6 +342,8 @@ class Orchestrator:
         task.state = TaskState.running
         await self._save(task)
         self._status(task, f"{step.agent} · resuming after the reviewer {'allowed' if approve else 'rejected'} {pend.tool.name}")
+        await self._event("resume", task, "orchestrator", f"resumed {step.agent} after the reviewer {'allowed' if approve else 'rejected'} {pend.tool.name}",
+                          {"tool": pend.tool.name, "attempt_n": attempt.n, "approved": approve})
         if agent is None or not pend.a2a_task_id:
             attempt.state, attempt.error = TaskState.failed, "cannot resume: no agent or A2A task id recorded"
             return await self._finish_attempt(task, step, attempt, None)
@@ -323,8 +366,11 @@ class Orchestrator:
         with tracing.task_trace("orchestrate-task", tags=["orchestrator", "step-6", task.cursor.pipeline, step.agent],
                                 metadata={"task_id": task.id, "project": task.spec.project, "step": step.step, "attempt": attempt.n},
                                 trace_id=task.trace_id, parent_span_id=task.trace_span_id) as root:
-            if root is not None and task.trace_id is None:
-                task.trace_id, task.trace_span_id = getattr(root, "trace_id", None), getattr(root, "id", None)
+            if task.trace_id is None:
+                if root is not None:
+                    task.trace_id, task.trace_span_id = getattr(root, "trace_id", None), getattr(root, "id", None)
+                else:
+                    task.trace_id = tracing.current_trace_id()  # None without Langfuse; the demo mints one
             gate = await self._run_attempt(attempt, step, url, text, ctx, task, resume=resume)
             if root is not None:
                 root.update(input=text[:2000], output=attempt.report or attempt.error,
@@ -340,22 +386,31 @@ class Orchestrator:
             return task
         attempt.finished_at = utcnow()
 
+        events: list[tuple[str, str, str, dict[str, Any]]] = []  # (kind, actor, text, data) — persisted after the save
         if gate is None:  # transport/protocol failure
             task.state = TaskState.failed
             self._status(task, f"{step.agent} · failed: {(attempt.error or '')[:120]}")
+            events.append(("failed", "orchestrator", f"attempt {attempt.n} failed: {(attempt.error or '')[:200]}", {"step": step.step, "attempt_n": attempt.n}))
         elif gate.passed:
             if step.artifact_kind and gate.artifact is not None:
                 attempt.artifact = gate.artifact
                 task.artifacts.set(step.artifact_kind, gate.artifact)
+            events.append(("gate", step.agent, f"{gate.name} passed — {sum(1 for c in gate.checks if c.passed)} of {len(gate.checks)} checks",
+                           {"gate": gate.name, "passed": True, "step": step.step, "attempt_n": attempt.n}))
             if step.approval and not task.spec.auto_approve:
                 task.state = TaskState.awaiting_approval
                 task.pending = Pending(step=step.step, attempt_n=attempt.n, artifact_kind=step.artifact_kind)
                 self._status(task, f"waiting for your decision after {step.step}")
+                events.append(("pause", "orchestrator", f"awaiting_approval after {step.step}" + (f" — {step.artifact_kind}" if step.artifact_kind else ""),
+                               {"step": step.step, "attempt_n": attempt.n}))
             else:
                 self._move_forward(task)
                 self._status(task, f"{step.agent} · {step.step} passed the {gate.name} gate" + (" — completed" if task.state is TaskState.completed else ""))
+                if task.state is TaskState.completed:
+                    events.append(("done", "orchestrator", f"completed after {len(task.attempts)} attempts", {"attempts": len(task.attempts)}))
         else:  # gate failed → loop back or escalate (the step's own budget, unless the task overrides it)
             limit = task.spec.max_loops if task.spec.max_loops is not None else step.max_loops
+            reason0 = (gate.reasons[0] if gate.reasons else "gate failed")[:160]
             if step.on_fail is not None and task.loops < limit:
                 task.loops += 1
                 task.feedback = gate.feedback or "; ".join(gate.reasons)
@@ -363,7 +418,9 @@ class Orchestrator:
                     task.cursor.step_index = self.pipeline.step_index(task.cursor.pipeline, step.on_fail)
                 log.info("task %s: gate %s failed at %s → loop %d/%d back to %s", task.id, gate.name, step.step,
                          task.loops, task.max_loops, step.on_fail)
-                self._status(task, f"{step.agent} · {(gate.reasons[0] if gate.reasons else 'gate failed')[:90]} — sending back to {step.on_fail} (attempt {task.loops + 1}/{limit + 1})")
+                self._status(task, f"{step.agent} · {reason0[:90]} — sending back to {step.on_fail} (attempt {task.loops + 1}/{limit + 1})")
+                events.append(("gate", step.agent, f"{gate.name} failed — {reason0} → loop {task.loops + 1}/{limit + 1}",
+                               {"gate": gate.name, "passed": False, "step": step.step, "attempt_n": attempt.n, "reasons": gate.reasons[:5]}))
             elif step.on_fail is not None:
                 task.state = TaskState.escalated
                 task.escalation = {"reason": f"{gate.name} failed {task.loops + 1} times (max_loops={limit})",
@@ -371,11 +428,19 @@ class Orchestrator:
                                    "feedback": gate.feedback or "; ".join(gate.reasons)}
                 task.feedback = gate.feedback or "; ".join(gate.reasons)
                 self._status(task, f"escalated after {step.step}: {(gate.reasons[0] if gate.reasons else '')[:90]} — your turn")
+                events.append(("gate", step.agent, f"{gate.name} failed — {reason0}",
+                               {"gate": gate.name, "passed": False, "step": step.step, "attempt_n": attempt.n, "reasons": gate.reasons[:5]}))
+                events.append(("escalate", "orchestrator", f"{task.loops + 1} consecutive failures at {step.step} — handed to you",
+                               {"step": step.step, "loops": task.loops, "max_loops": limit}))
             else:
                 task.state = TaskState.failed
                 attempt.error = f"gate {gate.name} failed: " + "; ".join(gate.reasons)
                 self._status(task, f"{step.agent} · gate {gate.name} failed — task failed")
+                events.append(("failed", "orchestrator", f"gate {gate.name} failed at {step.step} — no loop configured, task failed",
+                               {"gate": gate.name, "step": step.step}))
         await self._save(task)
+        for kind, actor, text, data in events:
+            await self._event(kind, task, actor, text, data)
         if task.state not in ACTIVE:
             tracing.flush()
         log.info("task %s: attempt %d %s/%s → %s (task %s, cursor %s)", task.id, attempt.n, step.step, step.agent,
@@ -426,6 +491,9 @@ class Orchestrator:
                 self._status(task, f"{attempt.agent} · asks to {_tool_line(e)}")
             else:
                 self._status(task, f"{attempt.agent} · {_tool_line(e)}")
+                if e.get("name") in ("write_file", "git_commit") and e.get("response") is None:
+                    await self._event("tool", task, attempt.agent, _tool_line(e), {"tool": e.get("name"), "attempt_n": attempt.n,
+                                                                                  "path": (e.get("args") or {}).get("path")})
 
         try:
             with tracing.agent_observation(f"{attempt.agent} #{attempt.n}") as obs:
@@ -442,7 +510,12 @@ class Orchestrator:
                 attempt.report = final_text(result)
                 attempt.a2a_task_id = result.get("id")
                 attempt.a2a_state = (result.get("status") or {}).get("state")
-                tracing.record_events(events, self.model)
+                run = gates.last_pytest(events)
+                if run is not None:
+                    resp = run.get("response") if isinstance(run.get("response"), dict) else {}
+                    attempt.evidence = {"pytest": {"passed": bool(resp.get("passed")), "summary": str(resp.get("summary") or "")[:300],
+                                                   "output_tail": str(resp.get("output_tail") or "")[:4000]}}
+                tracing.record_events(events, self.model, agent=attempt.agent)
                 # kagent leaves a task `working` when the agent ends without a final text; if it did tool work the
                 # gate judges the evidence like any other run (a silent end is not a failed run)
                 silent_end = attempt.a2a_state == "working" and any(e["type"] == "tool" for e in events)
@@ -525,6 +598,8 @@ class Orchestrator:
             attempt.a2a_task_id, attempt.a2a_state = result.get("id"), hitl.PAUSED_STATE
             attempt.summary = summarize(events) | {"seconds": attempt.summary.get("seconds", 0)}
             self._status(task, f"{attempt.agent} asks to {_tool_line({'name': req.name, 'args': req.args})} — your decision ({why})")
+            await self._event("pause", task, attempt.agent, f"asks to {_tool_line({'name': req.name, 'args': req.args})} — {why}",
+                              {"tool": req.name, "attempt_n": attempt.n, "kind": "tool"})
             return None
         raise RuntimeError(f"agent asked for approval more than {MAX_PAUSES_PER_ATTEMPT} times in one attempt")
 

@@ -1,36 +1,30 @@
-# ASDLC strip board — the live UI (step 7)
+# ASDLC board v2 — the orchestrator's seven screens (step 9)
 
-An air-traffic-control **strip board** for the orchestrator: one strip per task, one bay per agent
-(PDM → Architect → Tech lead → Coder ⟲ Testing), a **holding pattern** between Coder and Testing that
-shows the loop (`attempt n/N`), a persistent **Clearance** rail for human decisions, a live status line
-and a cost ticker in the header. Everything on the page changes over **SSE** — no polling, no reload.
+Built from the design handoff (`UI mockups for agentic-sdlc.zip`, seven screens `1a`–`1g`) in the **Nocturne** skin the
+prototype was drawn in: dark ground `#161826`, surface `#232532`, text `#e9e9ed`, accent `#9184d9` with a neutral and an
+accent ramp, one desaturated red for failed / escalated, Inter for text and IBM Plex Mono for ids, tool calls and status
+lines, 8 px cards, outlined buttons. Every screen is downstream of the same live stream (`GET /api/events`, SSE) and the
+same decision endpoint; nothing polls the task list.
 
-```
-┌ ASDLC STRIP BOARD  ● live   9089ce · coder · write_file sample-project/calc.py            $0.09 today ┐
-├───────────────────────────────────────────────────────────────────────┬───────────────────────────────┤
-│ PDM      ARCHITECT   TECH LEAD   CODER   (⟲ attempt 2/4 ⟲)  TESTING  │ CLEARANCE                     │
-│ passed   passed      passed      hold                       failed   │ WAITING AFTER IMPLEMENT       │
-│ STRIPS · 9089ce feature … hold · a1ae3b code … done                   │ what happened · why it paused │
-│ STRIP 9089CE — attempts: # step agent item gate tools s trace         │ failed attempts (1)           │
-│                                                                       │ [Approve] [Request changes]   │
-│                                                                       │ [Reject task]                 │
-└───────────────────────────────────────────────────────────────────────┴───────────────────────────────┘
-```
+| Route | Screen | What it shows |
+|---|---|---|
+| `/` | **Fleet** (1a) | stat band (`/api/stats`), one row per strip with a pill per pipeline step (`⟲ n/max` while looping, `step · hold`, `step ✗ n/max`), per-strip cost (`/api/cost/strips`), the Clearance rail (one card per waiting or escalated strip, Approve / Request changes / Reject / Open triage) and the status stream |
+| `/file` | **File a request** (1b) | the `FeatureRequest` form with chip groups, a `feature` / `code` switch, "What will run" built from `/api/config` pipelines, a comparable-cost card from `/api/cost/summary` + `/api/stats` |
+| `/clearance/:id` | **Approval gate** (1c) | artifact tabs (spec · adr · plan · evidence) from the task record, plan tasks flagged when their files are outside the ADR's `files_touched`, the gate's structured checks, the decision history, a note (required for changes), "Approve — <what happens next>" / "Request changes — re-run <step>" / "Reject task"; a paused tool call shows the step-8 tool ask in the same pane |
+| `/triage/:id` | **Failure triage** (1d) | the attempts of the exhausted loop side by side, the pattern sentence, the pytest output and `feedback_for_coder`, the escalation note, what changed each attempt (diffstat), "Where to send it back to" radios (Coder · Tech lead · Architect · PDM, built from the pipeline), "Retry from <agent> with this note" (`retry` + `from_step`), "Reset the loop counter only", "Reject task" |
+| `/agents` | **Agents & tools** (1e) | the five Agent CRDs read from the cluster (model, tools, `requireApproval`, readiness), calls per tool today from Langfuse, the permission-model paragraph, stat cards; "cluster view unavailable" outside the cluster |
+| `/cost` | **Cost & tokens** (1f) | Today / 7 days / 30 days, KPIs, by agent first pass vs retries, most expensive strips, daily bars, by model — all from `/api/cost/summary`, which reads Langfuse's metrics on **one** instrumentation layer |
+| `/audit` | **Audit** (1g) | the persisted event log (`/api/audit`): decisions, gates, escalations, tool calls; search, filter chips, rows you caused highlighted, Load earlier, Export JSON |
+| `/strips/:id?` | **Strips** | the step-7 single-strip board (bays, holding pattern, attempts table, rail) inside the shell |
 
 ## How it is wired
 
-| Piece | Where | Notes |
-|---|---|---|
-| Event stream | `GET /api/events` → [`src/lib/sse.ts`](src/lib/sse.ts) | `snapshot` (all tasks) then `task` / `status` frames with ids. The browser reconnects by itself with `Last-Event-ID` (server replays from a 500-event ring buffer, `retry: 1000`); if it gives up, the hook reopens with exponential backoff 1 → 30 s. Badge: live / reconnecting / offline. |
-| Board state | [`src/lib/model.ts`](src/lib/model.ts) | Per-bay state from a task (`idle · running · passed · failed · awaiting · escalated`), the holding-pattern counter (`loops + 1` / `max_loops + 1`), trace URLs. |
-| Decisions | `POST /api/tasks/{id}/decision` | **Approve** → `approve`, **Request changes** → `changes` (note required, the stage re-runs with it), **Reject task** → `cancel`; escalated strips get **Retry** (`retry`, optional note) and Reject. |
-| Cost ticker | `GET /api/cost?since=<local midnight>` | The orchestrator asks Langfuse's metrics API for `sum(totalCost)` — Langfuse's own cost data, no ledger of our own; 30 s cache, refreshed every 30 s. |
-| Trace links | `attempt.trace_url` / `GET /api/config` | `http://<langfuse>/project/asdlc/traces/<trace_id>` — the trace is the log viewer. |
-| Status line | `status` SSE events | Emitted by the engine at attempt start, per tool call while the agent works (A2A `message/stream`), on gate results, loops, escalation, pauses and decisions. |
-| Inlet | `POST /api/features` | "File a feature request" — the same FeatureRequest as `make feature FILE=…`. |
-
-`/api/…` is the only origin the page talks to: Vite proxies it in development, nginx in the cluster
-([`nginx.conf.template`](nginx.conf.template): `proxy_buffering off`, 1 h read timeout — SSE needs both).
+- `src/lib/store.tsx` — one provider: the event stream (`useEventStream`: `snapshot` · `task` · `status` · `event` frames, `Last-Event-ID` replay, backoff 1 → 30 s, the live / reconnecting / offline badge in every top bar), `/api/config`, the cost ticker.
+- `src/lib/model.ts` — everything derived from a task: `pills()` per pipeline step, `deriveStages` / `loopInfo` for the strip board, `liveDetail`, `attemptCost` (a strip's Langfuse cost split by token share — the same rule the backend uses), formatters.
+- `src/lib/api.ts` — `/api/...` only (Vite proxies it in development, nginx in the cluster).
+- `src/components/shell/` — sidebar (172 px), top bar (46 px), Nocturne primitives (`Btn`, `Tag`, `Card`, `Stat`, `Section`).
+- `src/components/{fleet,request,gate,…}` and `src/pages/*` — one folder per screen; `src/components/{Board,Bay,HoldingPattern,…}` are the step-7 board, re-skinned through the tokens.
+- Tokens live in `src/index.css` (`@theme inline`); the old board names (`--color-strip-*`, `--color-rule`, …) are mapped onto Nocturne so the strip view keeps working.
 
 ## Run it
 
@@ -39,38 +33,33 @@ make board-install                       # npm ci + Playwright's Chromium (once)
 make board-demo                          # terminal 1: demo backend on :8080 (real engine, canned agents, no cluster)
 make board-dev                           # terminal 2: http://127.0.0.1:5173 with /api → :8080
 make board-dev-cluster                   # …or /api → the cluster's orchestrator (NodePort 30084)
-make board-e2e                           # Playwright against the demo backend (headless)
+make board-e2e                           # Playwright, every screen, against the demo backend
 make board-build board-load board-deploy # image → k3s → http://<vm-ip>:30086
-make board-smoke                         # one live run on the deployed board (≈ $0.02): PDM → approve → Architect
+make board-smoke                         # one live run on the cluster (≈ $0.02)
 ```
 
-Demo backend knobs: `DEMO_DELAY` (seconds per tool call), `DEMO_TESTING_FAIL_FIRST=1` (the first verify fails once →
-the holding pattern), `SSE_DROP_EVERY=N` (the server closes every stream after N events → exercises reconnect).
+Demo knobs: `DEMO_DELAY` (seconds per tool call), `DEMO_TESTING_FAIL_FIRST=1` (the first verify of a work item fails →
+the holding pattern), `DEMO_TOOL_APPROVAL=1` (the Coder pauses before `git_commit`), `SSE_DROP_EVERY=N` (the server
+closes every stream after N events → reconnect), `DEMO_COST` / `DEMO_CLUSTER` (synthetic cost figures and cluster view).
 
-## What the browser tests prove ([`e2e/board.spec.ts`](e2e/board.spec.ts))
+## What the browser tests prove (`e2e/`)
 
-1. Filing a feature makes a strip appear and the bays move `working → hold → passed` **without a reload** (the page
-   navigates exactly once); tool-level status lines (`pdm · write_file …`) arrive over SSE.
-2. The Clearance rail: **Approve** advances, **Request changes** needs a note and re-runs the stage with it,
-   **Reject task** ends the strip (`stopped`).
-3. The holding pattern reads `attempt 1/4` on the first pass and `attempt 2/4` after Testing sends the item back.
-4. With `SSE_DROP_EVERY=8` the server keeps closing the stream; the badge reports reconnects and the board still ends in
-   the exact state the server holds (replay from `Last-Event-ID`).
-5. The cost ticker renders the backend's value; every bay's "View trace" points at `…/project/asdlc/traces/<id>`.
+- `fleet.spec.ts` — a feature filed from the form appears as a row and moves `working → hold → passed` over SSE with
+  exactly two document loads; the rail's Approve and Reject work; the stream survives the server closing it and a reload.
+- `clearance.spec.ts` — tabs, gate checks, history, note-required Request changes, Approve through spec → design → plan
+  (the plan's scope-drift flag), and a tool ask rejected with a reason from the gate page.
+- `triage.spec.ts` — an escalated strip: the attempt band, the pattern sentence, evidence, diffstats, retry from the
+  Architect with a note (`from_step`), the strip re-runs from design.
+- `pages.spec.ts` — Agents (cluster view, `requireApproval` chip), Cost (KPIs, range switch), Audit (filters, search,
+  export link), Strips.
 
 ## Design notes
 
-- **Direction**: a controller's flight-progress strip board. Strips are the tasks, bays are the agents, a clearance is a
-  human hand-off, the holding pattern is the Coder ⟲ Testing loop. Every structural device encodes something true
-  about the pipeline — nothing is decorative.
-- **Tokens** ([`src/index.css`](src/index.css)): board `#E6E3DA`, ink `#1B1F24`, rule `#2A2E33`, signal `#1F57A6`;
-  strips idle `#F7F5EE` · working `#F1DC84` · passed `#CFE3CF` · failed `#EFB3A8` · clearance `#BBD3EA`. 2 px radius,
-  thick ink rules instead of cards and shadows.
-- **Type**: IBM Plex Sans Condensed (bay labels, panel titles — uppercase, tracked), IBM Plex Mono (ids, the status
-  line, strip printing), IBM Plex Sans (body). Self-hosted through `@fontsource` — the board works offline inside the VM.
-- **Motion**: a 6 s sweep on the working bay/strip, the marker orbiting the holding pattern (4 s), a 400 ms fade on
-  the status line. `prefers-reduced-motion` switches all of it off (the marker then sits still at the top of the track).
-- **Copy**: sentence case, plain verbs; the buttons say what they do and the rail says why the pipeline paused.
-- shadcn/ui (base-nova style on Base UI): `Button`, `Textarea`, `ScrollArea`; the rest is plain markup on the tokens.
+- Layout, density, hierarchy and copy follow the handoff exactly (sidebar 172 px, top bar 46 px, fleet grid
+  `78px 1fr 360px 92px 76px`, rail 274 px, decision pane 380 px, triage pane 392 px, request panel 330 px).
+- Icons are lucide where the handoff wanted Phosphor glyphs; the text glyphs `✓ ✗ ⟲ ↗` stay inside mono pills as drawn.
+- Motion: the working row / bay sweep (6 s), the orbiting holding-pattern marker (4 s), the status line fade (400 ms) —
+  all off under `prefers-reduced-motion`. Focus is a 2 px accent ring at 2 px offset.
+- Desktop only (≥ 1240 px), as in the handoff.
 
-Out of scope for now: authentication, multi-user, mobile layout, editing artifacts in place.
+Not on these screens yet: refused writes (the ToolServer refuses nothing before step 11) and the worktree/branch column.

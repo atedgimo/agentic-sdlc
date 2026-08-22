@@ -5,7 +5,8 @@
     POST /features/markdown        raw markdown with front-matter (text/markdown) → same (202)
     GET  /tasks?state=             newest first (optional state filter)
     GET  /tasks/{id}               full record: cursor, attempts (step, gate, verdict, artifact…), artifacts, pending, decisions
-    POST /tasks/{id}/decision      {decision: approve|changes|cancel|retry, comment?} — HITL
+    POST /tasks/{id}/decision      {decision: approve|changes|cancel|retry, comment?, from_step?} — HITL
+    GET  /stats · GET /cost/strips · GET /cost/summary?range= · GET /audit · GET /audit/export   (step 9: the v2 screens)
     GET  /events                   SSE: `snapshot` (all tasks) then `task` / `status` events; honours Last-Event-ID (replay),
                                    keepalive comment every SSE_KEEPALIVE_SECONDS (15); SSE_DROP_EVERY=N closes the stream after N events (demo)
     GET  /cost?since=<iso>         {"usd", "since", "source": langfuse|demo|unavailable} — Langfuse's own cost metric, cached 30 s
@@ -26,10 +27,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__, tracing
+from . import __version__, cost as costmod, k8s, stats as statsmod, tracing
 from .a2a import A2AClient
 from .cost import cost_since
 from .events import sse
@@ -46,6 +47,7 @@ STATIC = Path(__file__).parent / "static"
 class DecisionBody(BaseModel):
     decision: Literal["approve", "changes", "cancel", "retry"]
     comment: str | None = None
+    from_step: str | None = None  # retry only: re-run from an earlier step (hierarchical escalation)
 
 
 def build_default_orchestrator() -> Orchestrator:
@@ -120,7 +122,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.post("/tasks/{task_id}/decision")
     async def decide(task_id: str, body: DecisionBody = Body(...)) -> Task:
         try:
-            task = await orch.decide(task_id, body.decision, body.comment)
+            task = await orch.decide(task_id, body.decision, body.comment, body.from_step)
         except KeyError:
             raise HTTPException(status_code=404, detail=f"task {task_id} not found")
         except ValueError as exc:
@@ -131,17 +133,78 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.get("/agents")
     async def agents() -> dict[str, Any]:
-        out: list[dict[str, Any]] = []
-        for name, ref in orch.pipeline.agents.items():
-            entry: dict[str, Any] = {"name": name, "a2a_url": ref.a2a_url}
+        async def probe(name: str, url: str) -> dict[str, Any]:
+            entry: dict[str, Any] = {"name": name, "a2a_url": url}
+            if os.environ.get("DEMO_CLUSTER"):
+                entry["card"] = {"name": name, "description": f"{name} (demo)"}
+                return entry
             try:
-                card = await A2AClient(ref.a2a_url).agent_card()
+                card = await asyncio.wait_for(A2AClient(url, timeout=3.0).agent_card(), 3.5)
                 entry["card"] = {k: card.get(k) for k in ("name", "description", "protocolVersion", "url")}
             except Exception as exc:
                 entry["error"] = f"{type(exc).__name__}: {exc}"
-            out.append(entry)
+            return entry
+
+        out = list(await asyncio.gather(*(probe(n, r.a2a_url) for n, r in orch.pipeline.agents.items())))
+        if os.environ.get("DEMO_CLUSTER"):
+            cluster = k8s.demo_cluster_view(list(orch.pipeline.agents))
+        else:
+            cluster = await k8s.cluster_view()
+        midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        tool_calls = await costmod.tool_calls_since(midnight)
+        if os.environ.get("DEMO_CLUSTER") and not tool_calls:
+            tool_calls = [{"tool": "read_file", "count": 139}, {"tool": "run_pytest", "count": 86}, {"tool": "list_files", "count": 83},
+                          {"tool": "write_file", "count": 61}, {"tool": "git_commit", "count": 58}]
         return {"agents": out, "pipelines": {n: [s.model_dump() for s in steps] for n, steps in orch.pipeline.pipelines.items()},
-                "pipeline": [s.model_dump() for s in orch.pipeline.steps]}
+                "pipeline": [s.model_dump() for s in orch.pipeline.steps], "cluster": cluster, "tool_calls_today": tool_calls,
+                "harness": k8s.HARNESS}
+
+    @app.get("/stats")
+    async def stats() -> dict[str, Any]:
+        return statsmod.compute(await orch.repo.list())
+
+    @app.get("/cost/strips")
+    async def cost_strips(range: str = "30d") -> dict[str, Any]:
+        strips, source = await costmod.strips(await orch.repo.list(), range)
+        return {"range": range, "source": source, "strips": strips}
+
+    @app.get("/cost/summary")
+    async def cost_summary(range: Literal["today", "7d", "30d"] = "7d", since: str | None = None) -> dict[str, Any]:
+        since_dt = None
+        if since:
+            try:
+                since_dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
+            except ValueError:
+                raise HTTPException(status_code=422, detail="since must be an ISO-8601 timestamp")
+            if since_dt.tzinfo is None:
+                since_dt = since_dt.replace(tzinfo=timezone.utc)
+        return await costmod.summary(await orch.repo.list(), range, since=since_dt)
+
+    def _parse_ts(value: str | None, name: str) -> datetime | None:
+        if not value:
+            return None
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"{name} must be an ISO-8601 timestamp")
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+    @app.get("/audit")
+    async def audit(since: str | None = None, until: str | None = None, kinds: str | None = None, q: str | None = None,
+                    before: int | None = None, limit: int = Query(default=50, ge=1, le=500), task_id: str | None = None) -> dict[str, Any]:
+        kind_list = [k.strip() for k in kinds.split(",") if k.strip()] if kinds else None
+        rows = await orch.repo.list_events(since=_parse_ts(since, "since"), until=_parse_ts(until, "until"), kinds=kind_list, q=q,
+                                           before=before, limit=limit + 1, task_id=task_id)
+        more = len(rows) > limit
+        rows = rows[:limit]
+        return {"events": [e.model_dump(mode="json") for e in rows], "next_before": rows[-1].id if more and rows else None}
+
+    @app.get("/audit/export")
+    async def audit_export(since: str | None = None, until: str | None = None, kinds: str | None = None, q: str | None = None) -> JSONResponse:
+        kind_list = [k.strip() for k in kinds.split(",") if k.strip()] if kinds else None
+        rows = await orch.repo.list_events(since=_parse_ts(since, "since"), until=_parse_ts(until, "until"), kinds=kind_list, q=q, limit=5000)
+        return JSONResponse([e.model_dump(mode="json") for e in rows],
+                            headers={"Content-Disposition": f'attachment; filename="asdlc-audit-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}.json"'})
 
     @app.get("/events")
     async def events(request: Request) -> StreamingResponse:
@@ -158,7 +221,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             try:
                 yield "retry: 1000\n\n"  # browsers wait this long before reconnecting (default ≈3 s)
                 tasks = await orch.repo.list()
-                yield sse("snapshot", json.dumps({"tasks": [t.model_dump(mode="json") for t in tasks]}), orch.hub.latest_id)
+                recent = [e for e in orch.hub.replay(0) if e.get("type") == "status"][-50:]
+                yield sse("snapshot", json.dumps({"tasks": [t.model_dump(mode="json") for t in tasks], "recent": recent}), orch.hub.latest_id)
                 if last_id.isdigit():
                     for ev in orch.hub.replay(int(last_id)):
                         if drop_every and sent >= drop_every:
@@ -203,8 +267,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             "langfuse_project": os.environ.get("LANGFUSE_PROJECT", "asdlc"),
             "version": __version__,
             "agents": list(orch.pipeline.agents),
-            "pipelines": {n: [{"step": s.step, "agent": s.agent, "gate": s.gate, "max_loops": s.max_loops, "approval": s.approval,
-                               "per_work_item": s.per_work_item, "artifact_kind": s.artifact_kind}
+            "pipelines": {n: [{"step": s.step, "agent": s.agent, "gate": s.gate, "on_fail": s.on_fail, "max_loops": s.max_loops,
+                               "approval": s.approval, "per_work_item": s.per_work_item, "artifact_kind": s.artifact_kind,
+                               "tool_policy": s.tool_policy}
                               for s in steps] for n, steps in orch.pipeline.pipelines.items()},
         }
 

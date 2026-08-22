@@ -24,6 +24,12 @@ langfuse:
   secretName: langfuse-keys  # created by infra/scripts/langfuse-keys-secret.sh; all keys optional
   baseUrl: http://langfuse-web.langfuse.svc.cluster.local:3000
 
+# Step 9: the Agents page reads the kagent objects (Agents, ModelConfigs, MCPServers, Deployments) in this namespace
+# through the orchestrator's ServiceAccount (Role + RoleBinding there).
+rbac:
+  enabled: true
+  agentsNamespace: kagent
+
 coderModel: gemini-2.5-flash      # label on Langfuse generations — must match the agents' real model and Langfuse's price table
 otelServiceName: orchestrator
 logLevel: info

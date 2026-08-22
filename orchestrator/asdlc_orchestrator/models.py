@@ -73,6 +73,14 @@ class TaskSpec(BaseModel):
         return self
 
 
+class GateCheck(BaseModel):
+    """One deterministic check inside a gate (the UI lists them: ✓ every task has files_allowed …)."""
+
+    name: str
+    passed: bool
+    detail: str | None = None
+
+
 class GateResult(BaseModel):
     """Deterministic verdict of a quality gate, computed from tool evidence — never from agent prose."""
 
@@ -81,6 +89,7 @@ class GateResult(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     feedback: str | None = None  # what the next attempt is told
     artifact: dict[str, Any] | None = None  # validated artifact (artifact gates)
+    checks: list[GateCheck] = Field(default_factory=list)
 
 
 class ToolRequest(BaseModel):
@@ -127,6 +136,7 @@ class Attempt(BaseModel):
     trace_id: str | None = None
     trace_url: str | None = None
     approvals: list[ToolDecision] = Field(default_factory=list)  # gated tool calls answered during this attempt
+    evidence: dict[str, Any] = Field(default_factory=dict)  # e.g. {"pytest": {"passed", "summary", "output_tail"}} for triage
 
     @model_validator(mode="before")
     @classmethod
@@ -170,6 +180,20 @@ class Decision(BaseModel):
     comment: str | None = None
     kind: Literal["step", "tool"] = "step"
     tool: str | None = None
+    from_step: str | None = None  # retry: re-run from this earlier step instead of the failed one
+
+
+class Event(BaseModel):
+    """One audit row: something that decided something — a human, an agent's tool call, a gate, the orchestrator."""
+
+    id: int | None = None
+    at: datetime = Field(default_factory=utcnow)
+    kind: str  # filed | pause | approve | changes | cancel | retry | gate | escalate | tool | resume | done | failed
+    task_id: str | None = None
+    actor: str = "orchestrator"  # you | <agent> | orchestrator | system
+    text: str
+    data: dict[str, Any] = Field(default_factory=dict)
+    trace_url: str | None = None
 
 
 class Artifacts(BaseModel):

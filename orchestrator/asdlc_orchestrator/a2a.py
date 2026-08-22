@@ -352,5 +352,13 @@ def summarize(events: list[dict[str, Any]]) -> dict[str, Any]:
     writes = sorted({str(t["args"].get("path")) for t in tools if t["name"] == "write_file" and (t.get("args") or {}).get("path")})
     commits = [t["response"]["commit"] for t in tools
                if t["name"] == "git_commit" and isinstance(t.get("response"), dict) and t["response"].get("commit")]
+    diffstat: dict[str, list[int]] = {}
+    for t in tools:
+        resp = t.get("response")
+        if t["name"] == "write_file" and isinstance(resp, dict) and ("lines_added" in resp or "lines_removed" in resp):
+            path = str(resp.get("path") or (t.get("args") or {}).get("path") or "")
+            cur = diffstat.setdefault(path, [0, 0])
+            cur[0] += int(resp.get("lines_added") or 0)
+            cur[1] += int(resp.get("lines_removed") or 0)
     return {"llm_turns": len(llm), "tool_calls": len(tools), "tools": sorted({t["name"] for t in tools}), "usage": usage,
-            "writes": writes, "commits": commits}
+            "writes": writes, "commits": commits, "diffstat": diffstat}

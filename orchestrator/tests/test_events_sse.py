@@ -81,7 +81,7 @@ async def test_events_snapshot_and_replay(monkeypatch):
             assert [t["id"] for t in frames[0]["data"]["tasks"]] == [tid]
             assert frames[0]["id"] == orch.hub.latest_id
             assert [f["id"] for f in frames[1:]] == [1, 2, 3]
-            assert {f["event"] for f in frames[1:]} <= {"task", "status"}
+            assert {f["event"] for f in frames[1:]} <= {"task", "status", "event"}
             assert all(f["data"]["task"]["id"] == tid for f in frames[1:] if f["event"] == "task")
 
             # a client that missed the last 3 events gets exactly those (and the stream closes: drop reached)
