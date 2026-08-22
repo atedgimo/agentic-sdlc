@@ -46,6 +46,8 @@ pipelines:
     - step: implement
       agent: coder
       gate: coder_scope
+      tool_policy:          # step 8: who answers a tool call kagent paused on (requireApproval); unlisted → human
+        git_commit: human
       on_fail: implement
       max_loops: 3
       per_work_item: true
@@ -62,6 +64,8 @@ pipelines:
     - step: implement
       agent: coder
       gate: coder_evidence
+      tool_policy:          # step 8: who answers a tool call kagent paused on (requireApproval); unlisted → human
+        git_commit: human
       on_fail: implement
       max_loops: 3
     - step: verify

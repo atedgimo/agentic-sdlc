@@ -2,6 +2,38 @@
 export type TaskState = "queued" | "running" | "awaiting_approval" | "completed" | "failed" | "escalated" | "cancelled"
 export type DecisionKind = "approve" | "changes" | "cancel" | "retry"
 
+export interface ToolRequest {
+  confirmation_id: string | null
+  call_id: string | null
+  name: string
+  args: Record<string, unknown>
+  hint: string | null
+}
+
+export interface ToolDecision {
+  at: string
+  tool: string
+  args_digest: string
+  decision: "approve" | "reject"
+  auto: boolean
+  reason: string | null
+}
+
+/** What a strip waits for: a step hand-off (kind=step) or a gated tool call mid-attempt (kind=tool). */
+export interface Pending {
+  kind?: "step" | "tool"
+  step: string
+  attempt_n: number
+  artifact_kind: string | null
+  since: string
+  tool?: ToolRequest | null
+  a2a_task_id?: string | null
+  context_id?: string | null
+  writes_so_far?: string[]
+  resolution?: "approve" | "reject" | null
+  resolution_reason?: string | null
+}
+
 export interface GateResult {
   name: string
   passed: boolean
@@ -27,6 +59,7 @@ export interface Attempt {
   error: string | null
   trace_id: string | null
   trace_url: string | null
+  approvals?: ToolDecision[]
 }
 
 export interface FeatureRequest {
@@ -60,8 +93,8 @@ export interface Task {
   feedback: string | null
   attempts: Attempt[]
   artifacts: { spec: Record<string, unknown> | null; adr: Record<string, unknown> | null; plan: { tasks?: PlanTask[] } | null }
-  pending: { step: string; attempt_n: number; artifact_kind: string | null; since: string } | null
-  decisions: { at: string; step: string; attempt_n: number | null; decision: DecisionKind; comment: string | null }[]
+  pending: Pending | null
+  decisions: { at: string; step: string; attempt_n: number | null; decision: DecisionKind; comment: string | null; kind?: "step" | "tool"; tool?: string | null }[]
   escalation: Record<string, unknown> | null
   trace_id: string | null
 }

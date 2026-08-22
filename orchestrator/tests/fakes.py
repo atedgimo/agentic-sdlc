@@ -8,7 +8,8 @@ from typing import Any
 
 
 from asdlc_orchestrator.canned import (  # noqa: F401,E402  (re-exported for the tests)
-    ADR, PLAN, SPEC, _call, _msg, _resp, artifact_result, build_result, coder_result, testing_result,
+    ADR, PLAN, SPEC, _call, _msg, _resp, artifact_result, build_result, coder_result, confirmation_part, paused_result,
+    rejected_result, split_at_tool, testing_result,
 )
 
 

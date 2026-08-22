@@ -11,7 +11,7 @@ from asdlc_orchestrator.demo import build_demo_app
 
 async def test_demo_feature_runs_to_completion_with_one_loop(monkeypatch):
     monkeypatch.delenv("DEMO_COST", raising=False)
-    app = build_demo_app(delay=0, testing_fail_first=True)
+    app = build_demo_app(delay=0, testing_fail_first=True, tool_approval=False)
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
             assert (await c.get("/config")).json()["langfuse_public_url"].startswith("http")

@@ -24,6 +24,7 @@ export function StripDetail({ task, publicUrl, project }: { task: Task | null; p
               <th className="py-1 pr-2 font-normal">item</th>
               <th className="py-1 pr-2 font-normal">gate</th>
               <th className="py-1 pr-2 font-normal">tools</th>
+              <th className="py-1 pr-2 font-normal">approvals</th>
               <th className="py-1 pr-2 font-normal">s</th>
               <th className="py-1 pr-2 font-normal">trace</th>
             </tr>
@@ -52,6 +53,14 @@ export function StripDetail({ task, publicUrl, project }: { task: Task | null; p
                     )}
                   </td>
                   <td className="py-1 pr-2">{a.summary?.tool_calls ?? ""}</td>
+                  <td className="py-1 pr-2" data-testid={`approvals-${a.n}`}>
+                    {(a.approvals ?? []).map((d, i) => (
+                      <span key={i} className="mr-1 whitespace-nowrap">
+                        {d.tool} {d.decision === "approve" ? "✔" : "✖"}
+                        {d.auto ? " auto" : ""}
+                      </span>
+                    ))}
+                  </td>
                   <td className="py-1 pr-2">{s ?? ""}</td>
                   <td className="py-1 pr-2">
                     <TraceLink url={traceUrlOf(a, task, publicUrl, project)} testId={`trace-attempt-${a.n}`} />

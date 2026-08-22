@@ -83,6 +83,27 @@ class GateResult(BaseModel):
     artifact: dict[str, Any] | None = None  # validated artifact (artifact gates)
 
 
+class ToolRequest(BaseModel):
+    """A gated tool call the agent wants to make (kagent paused the run for it)."""
+
+    confirmation_id: str | None = None  # id of the adk_request_confirmation call
+    call_id: str | None = None          # id of the original function call
+    name: str
+    args: dict[str, Any] = Field(default_factory=dict)
+    hint: str | None = None
+
+
+class ToolDecision(BaseModel):
+    """Audit record of one answer to a gated tool call (a policy's or a human's)."""
+
+    at: datetime = Field(default_factory=utcnow)
+    tool: str
+    args_digest: str
+    decision: Literal["approve", "reject"]
+    auto: bool = False
+    reason: str | None = None  # the policy rule, or the reviewer's comment
+
+
 class Attempt(BaseModel):
     """One invocation of one agent for one pipeline step (optionally for one work item)."""
 
@@ -105,6 +126,7 @@ class Attempt(BaseModel):
     error: str | None = None
     trace_id: str | None = None
     trace_url: str | None = None
+    approvals: list[ToolDecision] = Field(default_factory=list)  # gated tool calls answered during this attempt
 
     @model_validator(mode="before")
     @classmethod
@@ -123,10 +145,21 @@ class Cursor(BaseModel):
 
 
 class Pending(BaseModel):
+    """What the task waits for: a step hand-off (kind=step) or a gated tool call mid-attempt (kind=tool)."""
+
+    kind: Literal["step", "tool"] = "step"
     step: str
     attempt_n: int
     artifact_kind: str | None = None
     since: datetime = Field(default_factory=utcnow)
+    # kind=tool: the call, where to resume (the SAME A2A task), what the agent did so far
+    tool: ToolRequest | None = None
+    a2a_task_id: str | None = None
+    context_id: str | None = None
+    writes_so_far: list[str] = Field(default_factory=list)
+    # set by decide(), consumed by the engine when it resumes the agent
+    resolution: Literal["approve", "reject"] | None = None
+    resolution_reason: str | None = None
 
 
 class Decision(BaseModel):
@@ -135,6 +168,8 @@ class Decision(BaseModel):
     attempt_n: int | None = None
     decision: Literal["approve", "changes", "cancel", "retry"]
     comment: str | None = None
+    kind: Literal["step", "tool"] = "step"
+    tool: str | None = None
 
 
 class Artifacts(BaseModel):

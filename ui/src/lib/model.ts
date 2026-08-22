@@ -134,6 +134,26 @@ export const STATE_WORD: Record<Task["state"], string> = {
   cancelled: "stopped",
 }
 
+/** Human verb for a gated tool call ("commit", "write calc.py", …). */
+export function toolVerb(tool: { name: string; args: Record<string, unknown> } | null | undefined): string {
+  if (!tool) return "act"
+  const path = typeof tool.args.path === "string" ? tool.args.path : ""
+  switch (tool.name) {
+    case "git_commit":
+      return "commit"
+    case "write_file":
+      return `write ${path || "a file"}`
+    case "run_pytest":
+      return "run the tests"
+    default:
+      return `run ${tool.name}`
+  }
+}
+
+export function isToolPause(t: Task): boolean {
+  return t.state === "awaiting_approval" && t.pending?.kind === "tool"
+}
+
 export function taskTitle(t: Task): string {
   return t.spec.request?.title ?? t.spec.goal ?? t.id
 }
@@ -161,6 +181,7 @@ export function fallbackStatus(task: Task, pipelines?: Record<string, StepDef[]>
   const last = task.attempts.at(-1)
   switch (task.state) {
     case "awaiting_approval":
+      if (isToolPause(task)) return `on hold — ${last?.agent ?? "the agent"} asks to ${toolVerb(task.pending?.tool)}`
       return `on hold — waiting for your decision after ${task.pending?.step ?? step ?? "the last step"}`
     case "running":
     case "queued":

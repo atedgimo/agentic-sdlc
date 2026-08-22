@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils"
-import { currentStep, shortId, STATE_WORD, taskTitle } from "@/lib/model"
+import { currentStep, isToolPause, shortId, STATE_WORD, taskTitle, toolVerb } from "@/lib/model"
 import type { StatusLine, StepDef, Task, TaskState } from "@/lib/types"
 
 const STRIP: Record<TaskState, string> = {
@@ -48,7 +48,7 @@ export function StripList({
                   aria-pressed={t.id === selectedId}
                   onClick={() => onSelect(t.id)}
                   className={cn(
-                    "grid w-full grid-cols-[9.5rem_minmax(0,1fr)_6rem_5rem_6rem] items-center gap-3 border-b border-rule/40 px-3 py-2 text-left font-mono text-sm",
+                    "grid w-full grid-cols-[9.5rem_minmax(0,1fr)_6rem_5rem_8.5rem] items-center gap-3 border-b border-rule/40 px-3 py-2 text-left font-mono text-sm",
                     STRIP[t.state],
                     t.id === selectedId && "outline-2 -outline-offset-2 outline-ink",
                   )}
@@ -63,7 +63,9 @@ export function StripList({
                   </span>
                   <span>{step ?? "—"}</span>
                   <span>{t.attempts.length} att.</span>
-                  <span className="text-right font-display text-xs font-semibold uppercase tracking-[0.15em]">{STATE_WORD[t.state]}</span>
+                  <span className="text-right font-display text-xs font-semibold uppercase tracking-[0.15em]">
+                    {isToolPause(t) ? `hold · ${toolVerb(t.pending?.tool)}` : STATE_WORD[t.state]}
+                  </span>
                 </button>
               </li>
             )

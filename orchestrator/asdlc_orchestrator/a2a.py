@@ -21,6 +21,8 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
+from . import hitl
+
 AGENT_CARD_PATH = ".well-known/agent-card.json"
 Progress = Callable[[dict[str, Any]], Awaitable[None]]
 STREAM_TOOL_ECHO = {"run_pytest", "git_commit"}  # tools whose *result* is worth a second status line
@@ -68,9 +70,16 @@ def _message_of(event: dict[str, Any]) -> dict[str, Any] | None:
 
 def _tool_updates(msg: dict[str, Any], pending: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """Tool events from one streamed agent message: every function_call as it appears (response still None) and,
-    for tools whose result matters on a status line, the function_response once it arrives."""
+    for tools whose result matters on a status line, the function_response once it arrives. A kagent confirmation
+    request (the run is pausing for a human) becomes an {"type": "approval", ...} event instead."""
     out: list[dict[str, Any]] = []
     for p in msg.get("parts", []):
+        if hitl.is_confirmation_call(p):
+            req = hitl.request_from_part(p)
+            out.append({"type": "approval", "name": req.name, "args": req.args, "hint": req.hint})
+            continue
+        if hitl.is_confirmation_response(p):
+            continue
         ktype = (p.get("metadata") or {}).get("kagent_type")
         if p.get("kind") != "data" or ktype not in ("function_call", "function_response"):
             continue
@@ -156,6 +165,32 @@ class A2AClient:
             r.raise_for_status()
             return _unwrap(r.json())
 
+    async def resume_task_live(self, task_id: str, context_id: str | None, approve: bool, reason: str | None = None,
+                               on_progress: Progress | None = None, timeout: float = 900.0) -> dict[str, Any]:
+        """Answer a paused (input-required) task: `message/stream` INTO THE SAME TASK with kagent's decision
+        DataPart; streams the rest of the run like send_task_live and returns the final Task."""
+        payload = {"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "message/stream",
+                   "params": {"message": hitl.decision_message(task_id, context_id, approve, reason)}}
+        seen: dict[str, Any] = {"task_id": task_id}
+        pending: dict[str, dict[str, Any]] = {}
+        async with self._session(timeout=self.timeout) as s:
+            try:
+                await asyncio.wait_for(self._consume_stream(s, payload, seen, pending, on_progress), timeout)
+            except Exception as exc:
+                log.warning("A2A resume stream for task %s broke (%s) — reading the task", task_id, exc)
+            r = await s.post(self.base_url, json={"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "tasks/get", "params": {"id": task_id}})
+            r.raise_for_status()
+            return _unwrap(r.json())
+
+    async def resume_task(self, task_id: str, context_id: str | None, approve: bool, reason: str | None = None) -> dict[str, Any]:
+        """Blocking counterpart of resume_task_live (message/send with blocking=true)."""
+        payload = {"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "message/send",
+                   "params": {"message": hitl.decision_message(task_id, context_id, approve, reason), "configuration": {"blocking": True}}}
+        async with self._session(timeout=self.timeout) as s:
+            r = await s.post(self.base_url, json=payload)
+            r.raise_for_status()
+            return _unwrap(r.json())
+
     async def _consume_stream(self, s: httpx.AsyncClient, payload: dict[str, Any], seen: dict[str, Any],
                               pending: dict[str, dict[str, Any]], on_progress: Progress | None) -> None:
         async with s.stream("POST", self.base_url, json=payload, headers={"accept": "text/event-stream"}) as r:
@@ -230,6 +265,8 @@ def history_to_events(task: dict[str, Any]) -> list[dict[str, Any]]:
         responses: list[dict[str, Any]] = []
         texts: list[str] = []
         for p in parts:
+            if hitl.is_plumbing(p):  # kagent's adk_request_confirmation call/response: HITL plumbing, not tool work
+                continue
             ktype = (p.get("metadata") or {}).get("kagent_type")
             if p.get("kind") == "data" and ktype == "function_call":
                 d = p["data"]

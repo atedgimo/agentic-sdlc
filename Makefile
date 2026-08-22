@@ -395,6 +395,16 @@ board-uninstall: ## Remove the UI release
 
 board-up: board-install board-typecheck board-e2e board-build board-load board-deploy ## Everything for step 7, in order
 
+##@ HITL (step 8): tool-approval gates (kagent requireApproval) cascading to the board
+
+hitl-apply: ## Re-apply the Coder Agent with requireApproval [git_commit] and wait until Ready
+	@$(KUBECTL) apply -f agents/coder/agent.yaml
+	@$(KUBECTL) -n $(NS) wait agent/coder --for=condition=Ready --timeout=180s
+	@$(KUBECTL) -n $(NS) rollout status deploy/coder --timeout=180s
+
+hitl-smoke: ## Live: a code task pauses before git_commit → (RESTART=1: restart the orchestrator while paused) → approve from the API → commit lands → Testing → done (≈ $0.01)
+	@RESTART="$(RESTART)" DECISION="$${DECISION:-approve}" COMMENT="$(COMMENT)" $(SCRIPTS)/hitl-smoke.sh
+
 ##@ Lifecycle
 
 up: check-tools vm-create k3s-install kubeconfig kagent-cli kagent-install apply smoke-test ## Everything: VM → k3s+Cilium → kubeconfig → kagent → agent → smoke test
@@ -416,4 +426,5 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         orch-test orch-lint orch-template orch-build orch-load orch-deps orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task \
         orch-test-db orch-db-shell testing-apply loop-demo orch-up dbgate-deploy dbgate-url dbgate-logs \
         vertex-setup vertex-secret vertex-probe agents-apply feature pending approve changes retry cancel feature-demo \
-        board-install board-demo board-dev board-dev-cluster board-typecheck board-e2e board-build board-load board-lint board-deploy board-redeploy board-url board-logs board-uninstall board-smoke board-up
+        board-install board-demo board-dev board-dev-cluster board-typecheck board-e2e board-build board-load board-lint board-deploy board-redeploy board-url board-logs board-uninstall board-smoke board-up \
+        hitl-apply hitl-smoke

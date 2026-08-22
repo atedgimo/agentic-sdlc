@@ -1,10 +1,10 @@
 // The HITL rail: persistent, never modal. It fills when the selected strip waits for a decision
 // (awaiting_approval) or has escalated; otherwise it stays a quiet column that lists other strips on hold.
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { decide } from "@/lib/api"
-import { failedAttempts, shortId, taskTitle } from "@/lib/model"
+import { failedAttempts, isToolPause, shortId, taskTitle, toolVerb } from "@/lib/model"
 import type { Attempt, DecisionKind, Task } from "@/lib/types"
 import { TraceLink } from "./TraceLink"
 
@@ -45,7 +45,7 @@ export function ClearanceRail({ task, others, onSelect }: { task: Task | null; o
     setError(null)
   }, [task?.id, task?.state, task?.pending?.attempt_n])
 
-  const mode = task?.state === "awaiting_approval" ? "approval" : task?.state === "escalated" ? "escalated" : "idle"
+  const mode = task && isToolPause(task) ? "tool" : task?.state === "awaiting_approval" ? "approval" : task?.state === "escalated" ? "escalated" : "idle"
 
   const send = async (decision: DecisionKind) => {
     if (!task) return
@@ -69,7 +69,7 @@ export function ClearanceRail({ task, others, onSelect }: { task: Task | null; o
     <aside
       data-testid="clearance-rail"
       data-mode={mode}
-      className={`flex h-full min-h-0 flex-col gap-4 border-l-[3px] border-rule p-4 ${mode === "idle" ? "bg-board" : mode === "approval" ? "bg-strip-clearance" : "bg-strip-failed"}`}
+      className={`flex h-full min-h-0 flex-col gap-4 border-l-[3px] border-rule p-4 ${mode === "idle" ? "bg-board" : mode === "escalated" ? "bg-strip-failed" : "bg-strip-clearance"}`}
       aria-live="polite"
     >
       <h2 className="font-display text-sm font-semibold uppercase tracking-[0.2em]">Clearance</h2>
@@ -84,7 +84,7 @@ export function ClearanceRail({ task, others, onSelect }: { task: Task | null; o
                 {hold.map((t) => (
                   <li key={t.id}>
                     <button type="button" className="text-signal underline underline-offset-2" onClick={() => onSelect(t.id)}>
-                      {shortId(t.id)} · {t.state === "escalated" ? "escalated" : `hold after ${t.pending?.step}`}
+                      {shortId(t.id)} · {t.state === "escalated" ? "escalated" : isToolPause(t) ? `asks to ${toolVerb(t.pending?.tool)}` : `hold after ${t.pending?.step}`}
                     </button>
                   </li>
                 ))}
@@ -94,7 +94,8 @@ export function ClearanceRail({ task, others, onSelect }: { task: Task | null; o
         </div>
       )}
 
-      {task && mode !== "idle" && <Decision task={task} mode={mode} note={note} setNote={setNote} noteFor={noteFor} setNoteFor={setNoteFor} busy={busy} error={error} send={send} />}
+      {task && mode === "tool" && <ToolAsk task={task} note={note} setNote={setNote} noteFor={noteFor} setNoteFor={setNoteFor} busy={busy} error={error} send={send} />}
+      {task && (mode === "approval" || mode === "escalated") && <Decision task={task} mode={mode} note={note} setNote={setNote} noteFor={noteFor} setNoteFor={setNoteFor} busy={busy} error={error} send={send} />}
     </aside>
   )
 }
@@ -246,6 +247,129 @@ function Decision({
               </Button>
             )}
           </>
+        )}
+        <Button data-testid="reject" variant="destructive" disabled={busy !== null} onClick={() => send("cancel")}>
+          {busy === "cancel" ? "Stopping…" : "Reject task"}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** A gated tool call (kagent paused the agent before it); the reviewer allows it, rejects it with a reason, or ends the task. */
+function ToolAsk({
+  task,
+  note,
+  setNote,
+  noteFor,
+  setNoteFor,
+  busy,
+  error,
+  send,
+}: {
+  task: Task
+  note: string
+  setNote: (v: string) => void
+  noteFor: "changes" | "retry" | null
+  setNoteFor: (v: "changes" | "retry" | null) => void
+  busy: DecisionKind | null
+  error: string | null
+  send: (d: DecisionKind) => void
+}) {
+  const pending = task.pending!
+  const tool = pending.tool!
+  const attempt = task.attempts.find((a) => a.n === pending.attempt_n)
+  const agent = attempt?.agent ?? "agent"
+  const verb = toolVerb(tool)
+  const message = typeof tool.args.message === "string" ? tool.args.message : null
+  const path = typeof tool.args.path === "string" ? tool.args.path : null
+  const other = Object.entries(tool.args).filter(([k]) => k !== "message" && k !== "path" && k !== "content")
+  const writes = pending.writes_so_far ?? []
+  return (
+    <div className="flex min-h-0 flex-col gap-4 font-sans text-sm">
+      <div>
+        <p className="font-mono text-xs text-muted-foreground">
+          {shortId(task.id)} · {taskTitle(task)}
+        </p>
+        <p data-testid="clearance-title" className="font-display text-2xl font-semibold uppercase leading-tight tracking-wide">
+          {agent} asks to {verb}
+        </p>
+        <p className="font-mono text-xs text-muted-foreground">
+          attempt #{pending.attempt_n} · {pending.step} · tool {tool.name}
+        </p>
+      </div>
+
+      <Section title="The call">
+        <dl data-testid="clearance-call" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-xs">
+          {message !== null && (
+            <>
+              <dt className="text-muted-foreground">message</dt>
+              <dd className="whitespace-pre-wrap break-words">{message}</dd>
+            </>
+          )}
+          {path !== null && (
+            <>
+              <dt className="text-muted-foreground">path</dt>
+              <dd className="break-all">{path}</dd>
+            </>
+          )}
+          {other.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt className="text-muted-foreground">{k}</dt>
+              <dd className="break-all">{typeof v === "string" ? v.slice(0, 200) : JSON.stringify(v).slice(0, 200)}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </Section>
+
+      <Section title="What it did so far">
+        <p data-testid="clearance-sofar" className="font-mono text-xs">
+          {writes.length ? `wrote: ${writes.join(", ")}` : "no files written yet"}
+          {attempt?.summary?.tool_calls ? ` · ${attempt.summary.tool_calls} tool calls` : ""}
+        </p>
+      </Section>
+
+      <Section title="Why it paused">
+        <p data-testid="clearance-why">
+          {tool.name} requires your approval before it runs (kagent <code>requireApproval</code>; the step's policy for this tool is <code>human</code>).
+          Allowing runs it now; rejecting sends your reason to the {agent}, which adapts and continues.
+        </p>
+      </Section>
+
+      {noteFor === "changes" && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor="clearance-note" className="font-display text-xs font-semibold uppercase tracking-[0.18em]">
+            Why not — the {agent} reads this
+          </label>
+          <Textarea
+            id="clearance-note"
+            data-testid="changes-note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. the commit message must reference the work item; run the tests again first"
+            className="min-h-24 bg-strip-idle font-mono text-xs"
+          />
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" data-testid="clearance-error" className="border-l-2 border-destructive pl-2 font-mono text-xs text-destructive">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-auto flex flex-wrap gap-2">
+        <Button data-testid="approve" disabled={busy !== null} onClick={() => send("approve")}>
+          {busy === "approve" ? "Allowing…" : `Allow ${verb}`}
+        </Button>
+        {noteFor === "changes" ? (
+          <Button data-testid="request-changes" variant="outline" disabled={busy !== null || !note.trim()} onClick={() => send("changes")}>
+            {busy === "changes" ? "Sending…" : "Send rejection"}
+          </Button>
+        ) : (
+          <Button data-testid="request-changes" variant="outline" disabled={busy !== null} onClick={() => setNoteFor("changes")}>
+            Reject with a reason
+          </Button>
         )}
         <Button data-testid="reject" variant="destructive" disabled={busy !== null} onClick={() => send("cancel")}>
           {busy === "cancel" ? "Stopping…" : "Reject task"}
