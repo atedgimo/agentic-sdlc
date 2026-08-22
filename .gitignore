@@ -1,0 +1,13 @@
+# secrets
+.env
+*.kubeconfig
+**/secret*.yaml
+
+# backups / scratch
+*.bak
+*.bak-*
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

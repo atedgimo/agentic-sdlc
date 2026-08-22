@@ -1,0 +1,40 @@
+# kagent Helm values — step 1 (local k3s, zero-budget providers).
+# Installed by infra/scripts/kagent-install.sh:
+#   helm upgrade --install kagent oci://ghcr.io/kagent-dev/kagent/helm/kagent -f infra/kagent/values.yaml
+#
+# Provider selection lives here only for the chart's built-in default ModelConfig.
+# The project's own ModelConfigs are explicit CRDs in infra/k8s-manifests/ — that
+# is the decoupling the brief asks for (swap model/provider without touching Agents).
+
+providers:
+  # Which provider the chart's `default-model-config` uses.
+  default: gemini
+
+  gemini:
+    provider: Gemini
+    # Secret created by kagent-install.sh from GOOGLE_API_KEY in .env
+    apiKeySecretRef: kagent-gemini
+    apiKeySecretKey: GOOGLE_API_KEY
+    model: gemini-3.6-flash
+
+# kmcp = MCP server management; needed from step 2 (ToolServer) onward.
+kmcp:
+  enabled: true
+
+# The chart ships 10 sample agents (k8s, helm, istio, cilium, …), each reserving 128Mi.
+# Off: this project declares its own agents in infra/k8s-manifests/. Flip one to `true`
+# if you want to poke at kagent's examples (`kubectl -n kagent get agents`).
+k8s-agent:                     { enabled: false }
+helm-agent:                    { enabled: false }
+istio-agent:                   { enabled: false }
+kgateway-agent:                { enabled: false }
+promql-agent:                  { enabled: false }
+observability-agent:           { enabled: false }
+argo-rollouts-agent:           { enabled: false }
+cilium-policy-agent:           { enabled: false }
+cilium-manager-agent:          { enabled: false }
+cilium-debug-agent:            { enabled: false }
+
+# Extras we don't need yet: Grafana MCP (needs a Grafana) and the docs-search service.
+grafana-mcp: { enabled: false }
+querydoc:    { enabled: false }
