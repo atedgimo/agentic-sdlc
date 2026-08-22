@@ -5,6 +5,7 @@
     GET  /tasks/{id}       full record incl. attempts, summary, report, trace_url
     GET  /agents           declared graph + live agent cards
     GET  /healthz
+    GET  /                 small built-in UI (static/index.html); /docs = OpenAPI
 """
 
 from __future__ import annotations
@@ -14,7 +15,10 @@ import logging
 import os
 from typing import Any
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 
 from . import __version__, tracing
 from .a2a import A2AClient
@@ -24,6 +28,7 @@ from .service import Orchestrator
 from .store import JsonFileRepository
 
 log = logging.getLogger(__name__)
+STATIC = Path(__file__).parent / "static"
 
 
 def build_default_orchestrator() -> Orchestrator:
@@ -73,6 +78,11 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
                 entry["error"] = f"{type(exc).__name__}: {exc}"
             out.append(entry)
         return {"agents": out, "pipeline": [s.model_dump() for s in orch.pipeline.steps]}
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    async def ui() -> str:
+        """Small built-in UI: submit a task, watch the list, read reports (static/index.html)."""
+        return (STATIC / "index.html").read_text()
 
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:

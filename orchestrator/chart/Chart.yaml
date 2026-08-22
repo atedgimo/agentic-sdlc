@@ -1,0 +1,9 @@
+apiVersion: v2
+name: orchestrator
+description: ASDLC orchestrator — holds task state and drives agents over A2A (deterministic, no LLM)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords: [asdlc, orchestrator, a2a, kagent]
+sources:
+  - https://github.com/atedgimo/agentic-sdlc

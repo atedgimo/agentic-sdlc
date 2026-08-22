@@ -232,12 +232,15 @@ make orch-task ─► http://<vm-ip>:30084  POST /tasks ─► orchestrator (ns 
 
 The brief's central component: it **holds the state and invokes agents; agents never call each other**. It is a
 deterministic Python service ([`../orchestrator/`](../orchestrator/README.md)), built with a hand-written Dockerfile,
-loaded into the node like the ToolServer, deployed with `kubectl apply -k orchestrator`.
+loaded into the node like the ToolServer, deployed with **our own Helm chart** (`orchestrator/chart`, `make orch-deploy`).
+It has a small built-in UI at **http://<vm-ip>:30084/** (submit a goal, live task list, report + trace link) and
+OpenAPI docs at `/docs` — the real UI of step 7 will talk to the same API.
 
 | Target | What it does |
 |---|---|
 | `orch-test` | offline tests (FakeA2A over a real A2A fixture): state machine, persistence, API |
-| `orch-build` / `orch-load` / `orch-deploy` | image → node → Secret `langfuse-keys` + kustomize apply + rollout wait + `/healthz` |
+| `orch-build` / `orch-load` / `orch-deploy` | image → node → Secret `langfuse-keys` + `helm upgrade --install orchestrator/chart --wait` + `/healthz` |
+| `orch-lint` / `orch-template` / `orch-uninstall` / `orch-ui` | lint + render the chart offline · uninstall (state PVC kept) · print the UI address |
 | `orch-task GOAL="…"` | `POST /tasks`, poll every 2 s (≤ 5 min), print state/summary/report/trace URL |
 | `orch-status` / `orch-logs` / `orch-url` / `orch-redeploy` | the usual |
 | `orch-up` | all of the above |
@@ -249,8 +252,12 @@ token usage) — see the baseline. The orchestrator's own observations (generati
 built from the A2A history, so they exist even if an agent's pod-side export is off.
 
 Things learned:
-- kustomize cannot read files outside its directory → `orchestrator/kustomization.yaml` sits at the project root so
-  the ConfigMap can be generated from `config/pipeline.yaml` (`disableNameSuffixHash` keeps the name stable).
+- Helm (like kustomize) only sees files inside the chart, so the agent graph lives in `chart/values.yaml` (`graph:`) and is
+  rendered into the ConfigMap; `config/pipeline.yaml` stays the local-run default and a unit test keeps the two identical.
+  A `checksum/config` annotation rolls the pod when the graph changes; the PVC carries `helm.sh/resource-policy: keep`.
+- Migrating kustomize-created objects into a Helm release: Helm refuses to adopt resources it did not create unless they
+  carry `meta.helm.sh/release-name`/`release-namespace` annotations and the `app.kubernetes.io/managed-by: Helm` label —
+  the state PVC was adopted that way (tasks kept), the rest was deleted and recreated by the chart.
 - `Recreate` strategy because the state PVC is ReadWriteOnce; readiness on `/healthz`.
 - Langfuse keys reach our components as Secret `asdlc/langfuse-keys` (`infra/scripts/langfuse-keys-secret.sh`), which
   also carries `LANGFUSE_PUBLIC_URL` so `task.trace_url` is clickable from the Mac.

@@ -1,0 +1,19 @@
+# Task state snapshot (JSON). Kept on uninstall by default so tasks survive `helm uninstall` (step 5 moves to Postgres).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "orchestrator.fullname" . }}-state
+  labels:
+    {{- include "orchestrator.labels" . | nindent 4 }}
+  {{- if .Values.state.keepOnUninstall }}
+  annotations:
+    helm.sh/resource-policy: keep
+  {{- end }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.state.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.state.size }}

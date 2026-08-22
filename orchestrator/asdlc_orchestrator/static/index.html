@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASDLC Orchestrator</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --line:#e3e6ea; --text:#1c2128; --muted:#6b7280; --accent:#2563eb;
+          --ok:#15803d; --bad:#b91c1c; --run:#b45309; --queued:#6b7280; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1216; --panel:#171b21; --line:#2a3038; --text:#e6e8eb; --muted:#9aa3ad; --accent:#60a5fa; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header { display:flex; align-items:baseline; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:16px; margin:0; }
+  header a, header span { color:var(--muted); font-size:13px; text-decoration:none; }
+  main { display:grid; grid-template-columns: 360px 1fr; gap:16px; padding:16px 20px; max-width:1400px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 10px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+  textarea, input, select { width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
+  textarea { min-height:120px; resize:vertical; }
+  button { margin-top:10px; padding:8px 14px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:13px; white-space:nowrap; }
+  tr.row { cursor:pointer; } tr.row:hover { background:var(--bg); } tr.selected { outline:2px solid var(--accent); }
+  .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; color:#fff; }
+  .completed { background:var(--ok); } .failed { background:var(--bad); } .running { background:var(--run); } .queued { background:var(--queued); }
+  pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; white-space:pre-wrap; font-size:12.5px; }
+  .kv { display:grid; grid-template-columns: 120px 1fr; gap:4px 10px; font-size:13px; }
+  .kv div:nth-child(odd) { color:var(--muted); }
+  .muted { color:var(--muted); } .err { color:var(--bad); }
+  #detail { margin-top:16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ASDLC Orchestrator</h1>
+  <span id="health">…</span>
+  <a href="/docs" target="_blank">API docs</a>
+</header>
+<main>
+  <section>
+    <h2>New task</h2>
+    <form id="form">
+      <label for="goal">Goal</label>
+      <textarea id="goal" required>make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.</textarea>
+      <label for="project">Project directory</label>
+      <input id="project" value="sample-project">
+      <label for="agent">Agent</label>
+      <select id="agent"></select>
+      <button id="submit" type="submit">Run task</button>
+      <div id="formmsg" class="muted"></div>
+    </form>
+  </section>
+  <section>
+    <h2>Tasks <span class="muted" id="refresh">(auto-refresh 3 s)</span></h2>
+    <table>
+      <thead><tr><th>id</th><th>state</th><th>agent</th><th>created</th><th>attempt</th><th>tokens</th><th>secs</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="7" class="muted">loading…</td></tr></tbody>
+    </table>
+    <div id="detail"></div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let selected = null, tasks = [];
+  const fmtTime = (s) => s ? new Date(s).toLocaleTimeString() : '';
+  const el = (tag, attrs = {}, text) => { const n = document.createElement(tag); Object.assign(n, attrs); if (text !== undefined) n.textContent = text; return n; };
+  const badge = (state) => el('span', { className: 'badge ' + state }, state);
+
+  async function loadAgents() {
+    try {
+      const r = await fetch('/agents'); const d = await r.json();
+      $('agent').replaceChildren(...d.agents.map(a => el('option', { value: a.name }, a.name + (a.error ? ' (unreachable)' : ''))));
+    } catch (e) { $('agent').replaceChildren(el('option', { value: 'coder' }, 'coder')); }
+  }
+  async function loadHealth() {
+    try { const h = await (await fetch('/healthz')).json(); $('health').textContent = `v${h.version} · ${h.tasks} tasks · tracing ${h.tracing ? 'on' : 'off'}`; }
+    catch (e) { $('health').textContent = 'unreachable'; }
+  }
+  async function loadTasks() {
+    try { tasks = await (await fetch('/tasks')).json(); } catch (e) { return; }
+    const rows = tasks.map(t => {
+      const a = t.attempts[t.attempts.length - 1] || {};
+      const tr = el('tr', { className: 'row' + (t.id === selected ? ' selected' : '') });
+      tr.append(el('td', {}, t.id), el('td'), el('td', {}, t.spec.agent), el('td', {}, fmtTime(t.created_at)),
+                el('td', {}, a.n ? '#' + a.n : ''), el('td', {}, (a.summary && a.summary.usage) ? a.summary.usage.total : ''),
+                el('td', {}, (a.summary && a.summary.seconds) ? a.summary.seconds : ''));
+      tr.children[1].append(badge(t.state));
+      tr.onclick = () => { selected = t.id; render(); };
+      return tr;
+    });
+    $('rows').replaceChildren(...(rows.length ? rows : [el('tr', {}, '').appendChild(el('td', { colSpan: 7, className: 'muted' }, 'no tasks yet')).parentNode]));
+    renderDetail();
+  }
+  function render() { loadTasks(); }
+  function renderDetail() {
+    const t = tasks.find(x => x.id === selected);
+    const d = $('detail'); d.replaceChildren();
+    if (!t) return;
+    d.append(el('h2', {}, 'Task ' + t.id));
+    const kv = el('div', { className: 'kv' });
+    const add = (k, v) => { kv.append(el('div', {}, k)); const vv = el('div'); if (v instanceof Node) vv.append(v); else vv.textContent = v ?? ''; kv.append(vv); };
+    add('state', badge(t.state)); add('goal', t.spec.goal); add('project', t.spec.project); add('agent', t.spec.agent);
+    add('created', new Date(t.created_at).toLocaleString()); add('updated', new Date(t.updated_at).toLocaleString());
+    d.append(kv);
+    t.attempts.forEach(a => {
+      d.append(el('h2', {}, `Attempt #${a.n} · ${a.agent}`));
+      const k = el('div', { className: 'kv' });
+      const ad = (x, y) => { k.append(el('div', {}, x)); const vv = el('div'); if (y instanceof Node) vv.append(y); else vv.textContent = y ?? ''; k.append(vv); };
+      ad('state', badge(a.state)); ad('a2a state', a.a2a_state || '');
+      ad('started', fmtTime(a.started_at)); ad('finished', fmtTime(a.finished_at));
+      if (a.summary && a.summary.usage) ad('summary', `${a.summary.llm_turns} model turns · ${a.summary.tool_calls} tool calls (${(a.summary.tools || []).join(', ')}) · ${a.summary.usage.total} tokens · ${a.summary.seconds}s`);
+      if (a.trace_url) ad('trace', el('a', { href: a.trace_url, target: '_blank' }, a.trace_url));
+      if (a.error) ad('error', el('span', { className: 'err' }, a.error));
+      d.append(k);
+      if (a.report) d.append(el('pre', {}, a.report));
+    });
+  }
+  $('form').onsubmit = async (ev) => {
+    ev.preventDefault(); $('submit').disabled = true; $('formmsg').textContent = 'submitting…';
+    try {
+      const r = await fetch('/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ goal: $('goal').value, project: $('project').value, agent: $('agent').value }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(JSON.stringify(d.detail || d));
+      selected = d.id; $('formmsg').textContent = `task ${d.id} accepted`; loadTasks();
+    } catch (e) { $('formmsg').textContent = 'error: ' + e.message; }
+    finally { $('submit').disabled = false; }
+  };
+  loadAgents(); loadHealth(); loadTasks();
+  setInterval(() => { loadTasks(); loadHealth(); }, 3000);
+})();
+</script>
+</body>
+</html>
