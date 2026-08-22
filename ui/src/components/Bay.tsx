@@ -31,7 +31,7 @@ export function Bay({ stage, first = false }: { stage: Stage; first?: boolean })
     <div
       data-testid={`bay-${stage.key}`}
       data-state={stage.state}
-      className={cn("relative flex min-h-40 flex-col gap-2 p-3", !first && "border-l-2 border-rule", FILL[stage.state])}
+      className={cn("relative flex min-h-40 min-w-0 flex-col gap-2 overflow-hidden p-3", !first && "border-l-2 border-rule", FILL[stage.state])}
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-display text-sm font-semibold uppercase tracking-[0.18em]">{stage.label}</span>
@@ -52,7 +52,7 @@ export function Bay({ stage, first = false }: { stage: Stage; first?: boolean })
         )}
       </div>
       <div className="mt-auto flex items-end justify-between gap-2 whitespace-nowrap font-mono text-xs">
-        <span>
+        <span className="min-w-0 truncate">
           {n ? `${n} att.` : ""}
           {stage.itemLabel ? ` · ${stage.itemLabel}` : ""}
         </span>

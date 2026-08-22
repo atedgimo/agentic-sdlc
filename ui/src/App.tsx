@@ -7,7 +7,7 @@ import { StatusLine } from "@/components/StatusLine"
 import { StripDetail } from "@/components/StripDetail"
 import { StripList } from "@/components/StripList"
 import { getConfig } from "@/lib/api"
-import { isActive } from "@/lib/model"
+import { fallbackStatus, isActive } from "@/lib/model"
 import { useEventStream, type Connection } from "@/lib/sse"
 import type { Config } from "@/lib/types"
 
@@ -57,7 +57,7 @@ export default function App() {
           <span className={`inline-block size-2 rounded-full ${conn.dot}`} aria-hidden="true" />
           {conn.word}
         </span>
-        <StatusLine status={stream.lastStatus} />
+        <StatusLine status={stream.lastStatus} fallback={selected ? { taskId: selected.id, text: fallbackStatus(selected, config?.pipelines) } : null} />
         <CostTicker />
       </header>
 
