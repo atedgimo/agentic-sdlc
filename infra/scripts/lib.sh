@@ -56,7 +56,15 @@ vm_exec()   { multipass exec "$VM_NAME" -- "$@"; }
 #     kubectl get nodes
 #     EOF
 # Extra env for the guest can be passed as arguments:  vm_script FOO=bar <<'EOF' ... EOF
-vm_script() { multipass exec "$VM_NAME" -- env KUBECONFIG=/etc/rancher/k3s/k3s.yaml "$@" bash -s; }
+# NOTE: the script is passed as an argument (bash -c), NOT streamed over stdin (bash -s):
+# `multipass exec … bash -s <<EOF` hangs indefinitely when its output is redirected or
+# it runs without a terminal. Reading the heredoc here and handing it over as a string
+# keeps the call sites unchanged and avoids the hang.
+vm_script() {
+  local script
+  script="$(cat)"
+  multipass exec "$VM_NAME" -- env KUBECONFIG=/etc/rancher/k3s/k3s.yaml "$@" bash -c "$script" </dev/null
+}
 
 # Fail if the VM is missing or stopped; if it is booting ("Starting"/"Restarting"),
 # wait up to 2 minutes for it to be Running *and* reachable over SSH.
