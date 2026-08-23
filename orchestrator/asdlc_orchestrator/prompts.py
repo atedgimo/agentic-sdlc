@@ -58,8 +58,9 @@ def project_line(task: Task) -> str:
     """`Project directory: …` — plus, for a git-backed task, what that directory is."""
     line = f"Project directory: {task.project_dir()}"
     if task.workspace:
-        line += (f"\n(a git clone of {task.repo or 'the target repository'} on branch {task.branch or '?'}; every path you pass to a tool "
-                 f"starts with `{task.project_dir()}/`)")
+        line += (f"\n(a git clone of {task.repo or 'the target repository'} on branch {task.branch or '?'}. Paths you pass to a TOOL start "
+                 f"with `{task.project_dir()}/`; paths you write INTO documents — files_touched, files_allowed, file lists in a spec, "
+                 "ADR or plan — are relative to the project directory, e.g. `calc.py`, `tests/test_calc.py`, never with that prefix)")
     return line
 
 

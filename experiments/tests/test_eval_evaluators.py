@@ -121,3 +121,15 @@ def test_diff_finds_regressions_improvements_new_and_dropped_items():
     assert "2 regression(s)" in md and "| coder/y |" in md and "New in B: pdm/new" in md and "Not in B: 1 item(s) of A (pdm 1)" in md and "Improved: coder/z" in md
     assert diff(a, a)["ok"] is True and "no regressions" in markdown(diff(a, a))
     assert baseline_name({"baseline": "baseline-1"}) == "baseline-1" and baseline_name({}) is None
+
+
+def test_adr_and_plan_paths_may_carry_the_clone_prefix_since_step_11():
+    plan_item = Item(id="t", family="techlead", input={"adr": {"files_touched": ["calc.py", "tests/test_calc.py"]}}, expected={"files_within_adr": True})
+    plan = {"tasks": [{"id": "T1", "files_allowed": ["tasks/a240f0bc7841/calc.py", "tasks/a240f0bc7841/tests/test_calc.py"], "acceptance_criteria": ["x"]}]}
+    rec = record(artifact=plan)
+    assert by_name(evaluate(plan_item, rec))["files_within_adr"].value == 0  # no workspace on the record → a real drift
+    rec["workspace"] = "tasks/a240f0bc7841"
+    assert by_name(evaluate(plan_item, rec))["files_within_adr"].value == 1
+    adr_item = Item(id="a", family="architect", input={}, expected={"files_touched_include": ["calc.py"]})
+    rec2 = record(artifact={"files_touched": ["tasks/x1/calc.py"]}); rec2["workspace"] = "tasks/x1"
+    assert by_name(evaluate(adr_item, rec2))["files_touched_include"].value == 1
