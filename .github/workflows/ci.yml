@@ -6,8 +6,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
-  pull_request:
+    branches: ["**"]     # every branch; the PR shows these checks on its head commit, so no duplicate pull_request runs
   workflow_dispatch:
     inputs:
       deploy:
@@ -16,8 +15,8 @@ on:
         default: false
 
 concurrency:
-  # a newer push to the same branch supersedes the older push's run; a manual dispatch (possibly deploying) and a PR
-  # run are their own groups, and nothing on main is ever cancelled half-way
+  # a newer push to the same branch supersedes the older push's run; a manual dispatch (possibly deploying) is its own
+  # group, and nothing on main is ever cancelled half-way
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name == 'push' }}
 
