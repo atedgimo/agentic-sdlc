@@ -157,6 +157,11 @@ async def main(argv: list[str] | None = None) -> int:
     if args.target == "demo":
         print(f"\nreport: {path}  → thresholds {verdict} (informational on the demo target: the canned agents are not the agents under test)")
         return 0
+    errors = sum(1 for r in results if r.get("error"))
+    if args.tag or args.limit:  # a subset: family means over 1–2 items are noise — compare item by item (eval.diff) instead
+        print(f"\nreport: {path}  ({pushed} score(s) pushed to Langfuse)  → thresholds {verdict} (informational on a partial run: "
+              f"judge it with `make eval-diff B={run}`; {errors} error(s))")
+        return 1 if errors else 0
     print(f"\nreport: {path}  ({pushed} score(s) pushed to Langfuse)  → {verdict}")
     return 0 if doc["thresholds_ok"] else 1
 

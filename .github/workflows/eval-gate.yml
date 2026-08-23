@@ -4,8 +4,9 @@
 #                  (`make eval-gate-on|off`); the label `eval:full` runs all 43 items on that PR regardless
 #   schedule       nightly full set (best effort: needs the VM and its runner online)
 #   workflow_dispatch   any family / tag / run name, on demand
-# The job fails below experiments/thresholds.yaml (that is the merge block); the PR gets ONE comment, updated on every run,
-# with the family table, the threshold lines, the diff against the baseline and the full report folded away.
+# Verdict: a partial run (a tag) passes when no item regressed against the baseline (eval.diff — family means over one or
+# two items are noise); a full run passes the family thresholds of experiments/thresholds.yaml. A FAIL blocks the merge.
+# The PR gets ONE comment, updated on every run: the family table, the threshold lines, the diff and the full report folded away.
 # Credentials (Langfuse keys, the Vertex service account) are read from the cluster at run time — nothing lives in GitHub.
 name: Eval gate
 
@@ -73,27 +74,38 @@ jobs:
 
       - name: report + diff
         id: report
+        env:
+          RUN: ${{ steps.p.outputs.run }}
+          FAMILY: ${{ steps.p.outputs.family }}
+          TAG: ${{ steps.p.outputs.tag }}
+          EVAL_OUTCOME: ${{ steps.eval.outcome }}
+          EVENT: ${{ github.event_name }}
         run: |
-          run="${{ steps.p.outputs.run }}"
-          base="$(cd experiments && uv run python -c 'from eval.diff import baseline_name; print(baseline_name() or "")')"
-          verdict="$([ "${{ steps.eval.outcome }}" = success ] && echo PASS || echo FAIL)"
+          cd experiments
+          base="$(uv run python -c 'from eval.diff import baseline_name; print(baseline_name() or "")')"
+          report="$([ -f "runs/$RUN.json" ] && uv run python -m eval.report "$RUN" || true)"
+          diff_rc=0; diff_md="$(uv run python -m eval.diff "$RUN" 2>/dev/null)" || diff_rc=$?   # exit 1 = regressions (bash -e safe)
+          # a partial run (a tag) is judged item by item against the baseline; a full run by the family thresholds
+          if [ -n "$TAG" ]; then
+            [ "$diff_rc" = 0 ] && [ -f "runs/$RUN.json" ] && [ "$EVAL_OUTCOME" = success ] && verdict=PASS || verdict=FAIL
+            rule="partial run (tag $TAG): no item may regress against the baseline"
+          else
+            [ "$EVAL_OUTCOME" = success ] && verdict=PASS || verdict=FAIL
+            rule="full run: the family thresholds of experiments/thresholds.yaml"
+          fi
           {
             echo "<!-- asdlc-eval-gate -->"
-            echo "## Eval gate \`$run\` — **$verdict** (${{ steps.p.outputs.family }}${{ steps.p.outputs.tag && format(', tag `{0}`', steps.p.outputs.tag) }}, ${{ github.event_name }})"
-            echo
-            if [ -f "experiments/runs/$run.json" ]; then
-              (cd experiments && uv run python -m eval.report "$run" | sed -n '/^| family/,/^```$/p')
-              echo
-              (cd experiments && uv run python -m eval.diff "$run" || true)
-              echo
-              echo "<details><summary>Full report (\`experiments/runs/$run.md\`)</summary>"; echo
-              (cd experiments && uv run python -m eval.report "$run" | sed -n '/^| item/,$p')
-              echo; echo "</details>"
+            printf '## Eval gate `%s` — **%s**  (%s%s, %s)\n\n' "$RUN" "$verdict" "$FAMILY" "${TAG:+, tag $TAG}" "$EVENT"
+            if [ -n "$report" ]; then
+              printf '%s\n' "$report" | awk '/^\| family/{p=1} p{print} /^```$/{if(p){c++; if(c==2) exit}}'
+              echo; printf '%s\n' "$diff_md"; echo
+              printf '<details><summary>Full report (`experiments/runs/%s.md`)</summary>\n\n' "$RUN"
+              printf '%s\n' "$report" | sed -n '/^| item/,$p'
+              printf '\n</details>\n'
             else
               echo "The run produced no report — see the job log."
             fi
-            echo
-            echo "<sub>Baseline \`${base:-none}\` (experiments/thresholds.yaml). Thresholds decide the gate; the diff shows what moved.</sub>"
+            printf '\n<sub>Baseline `%s` · rule: %s.</sub>\n' "${base:-none}" "$rule"
           } > "$RUNNER_TEMP/gate.md"
           cat "$RUNNER_TEMP/gate.md" >> "$GITHUB_STEP_SUMMARY"
           echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
@@ -112,7 +124,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: gate
-        if: steps.eval.outcome != 'success'
+        if: steps.report.outputs.verdict != 'PASS'
         run: |
-          echo "::error::evaluation run ${{ steps.p.outputs.run }} is below the thresholds (or did not run) — see the summary"
+          echo "::error::evaluation run ${{ steps.p.outputs.run }} failed the gate (regression vs. the baseline, a threshold, or it did not run) — see the summary"
           exit 1

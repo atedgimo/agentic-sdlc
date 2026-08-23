@@ -106,6 +106,12 @@ def test_diff_finds_regressions_improvements_new_and_dropped_items():
                   ("pdm", "new", "completed", 1.0, 0.005, None)])
     d = diff(a, b)
     assert [r["item"] for r in d["regressions"]] == ["coder/w", "coder/y"]
+    # a deterministic check flipping 1 → 0 is a regression even when the mean holds (the judge rose)
+    a2 = run("a2", [("techlead", "t", "completed", 0.9, 0.004, None)]); b2 = run("b2", [("techlead", "t", "completed", 0.83, 0.004, None)])
+    a2["results"][0]["scores"] = [{"name": "files_within_adr", "value": 1.0, "kind": "code"}, {"name": "judge:plan_bounded", "value": 0.4, "kind": "judge"}]
+    b2["results"][0]["scores"] = [{"name": "files_within_adr", "value": 0.0, "kind": "code"}, {"name": "judge:plan_bounded", "value": 1.0, "kind": "judge"}]
+    d2 = diff(a2, b2)
+    assert len(d2["regressions"]) == 1 and "check flipped 1 → 0: files_within_adr" in d2["regressions"][0]["reason"]
     assert "cost $0.020 → $0.045 (+125 %)" in d["regressions"][0]["reason"]  # w: same score, cost up
     assert "0.90 → 0.60" in d["regressions"][1]["reason"] and "pytest_pass" in d["regressions"][1]["reason"]  # y: score down
     assert next(i for i in d["items"] if i["item"] == "coder/z")["status"] == "improved"  # +0.4, cost +20 % is fine
