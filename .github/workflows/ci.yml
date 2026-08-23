@@ -138,6 +138,10 @@ jobs:
       - name: image tag
         id: tag
         run: echo "tag=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+      - name: forget the previous run's GHCR login
+        # the runner's ~/.docker/config.json keeps the last job's GITHUB_TOKEN; once expired, Docker still sends it for the
+        # PUBLIC ghcr.io/astral-sh/uv pull in the Dockerfiles and GHCR answers "failed to fetch oauth token: denied"
+        run: docker logout ghcr.io >/dev/null 2>&1 || true
       - name: build (native arm64)
         run: make ci-build IMAGE_TAG=${{ steps.tag.outputs.tag }}
       - name: import into k3s
@@ -146,6 +150,7 @@ jobs:
         run: |
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           make ci-push IMAGE_TAG=${{ steps.tag.outputs.tag }} GHCR=ghcr.io/${{ github.repository_owner }}
+          docker logout ghcr.io >/dev/null 2>&1 || true
       - name: deploy
         run: make ci-deploy IMAGE_TAG=${{ steps.tag.outputs.tag }}
       - name: smoke
