@@ -84,7 +84,8 @@ def markdown(doc: dict[str, Any]) -> str:
             out.append(f"| {r['family']}/{r['item']} | error | {r['error'][:80]} | |")
             continue
         scores = " · ".join(f"{s['name']} {s['value']:.2f}" for s in r["scores"])
-        out.append(f"| {r['family']}/{r['item']} | {r.get('state')} | {scores} | {r.get('trace_url') or ''} |")
+        state = str(r.get("state")) + (f" (retried ×{r['retried']}: first {r.get('first_try', {}).get('state')})" if r.get("retried") else "")
+        out.append(f"| {r['family']}/{r['item']} | {state} | {scores} | {r.get('trace_url') or ''} |")
     return "\n".join(out) + "\n"
 
 

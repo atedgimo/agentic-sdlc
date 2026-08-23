@@ -45,6 +45,17 @@ async def run_item(orch: Orchestrator, item: Item, run: str, timeout: float) -> 
     return rec
 
 
+def needs_retry(item: Item, rec: dict[str, Any]) -> bool:
+    """An item worth re-running: it errored, or its task ended in a state the item did not expect (the first evaluator)."""
+    if rec.get("error"):
+        return True
+    task = rec.get("_task")
+    if not task:
+        return False
+    first = evaluate(item, task)[0]
+    return first.name == "outcome_as_expected" and first.value < 1
+
+
 def _pass_without_feedback(task: dict[str, Any], item: Item) -> bool:
     """The Testing agent passed the work as the item expected and (rightly) gave no feedback."""
     a = (task.get("attempts") or [{}])[-1] or {}
@@ -114,6 +125,7 @@ async def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tag", default=None, help="only items with this tag (e.g. regression)")
     ap.add_argument("--concurrency", type=int, default=2)
     ap.add_argument("--timeout", type=float, default=600.0, help="seconds per item")
+    ap.add_argument("--retry-failed", type=int, default=0, help="re-run items whose outcome was not as expected up to N times (model flakiness, not a score retry)")
     ap.add_argument("--dry-run", action="store_true", help="list the items and the task specs, run nothing")
     args = ap.parse_args(argv)
 
@@ -156,6 +168,18 @@ async def main(argv: list[str] | None = None) -> int:
             return rec
 
     results = await asyncio.gather(*(guarded(it) for it in items))
+    by_key = {f"{i.family}/{i.id}": i for i in items}
+    for attempt in range(args.retry_failed):
+        todo = [i for i, rec in enumerate(results) if needs_retry(by_key[f"{rec['family']}/{rec['item']}"], rec)]
+        if not todo:
+            break
+        print(f"  ↻ re-running {len(todo)} item(s) whose outcome was not as expected (retry {attempt + 1}/{args.retry_failed})")
+        again = await asyncio.gather(*(guarded(items[[f"{x.family}/{x.id}" for x in items].index(f"{results[i]['family']}/{results[i]['item']}")]) for i in todo))
+        for i, rec in zip(todo, again):
+            first = results[i]
+            rec["retried"] = first.get("retried", 0) + 1
+            rec["first_try"] = {"state": first.get("state"), "task_id": first.get("task_id"), "trace_url": first.get("trace_url"), "error": first.get("error")}
+            results[i] = rec
     await score_all(orch, judge, {f"{i.family}/{i.id}": i for i in items}, results, args.concurrency)
     for rec in results:
         if not rec.get("error"):

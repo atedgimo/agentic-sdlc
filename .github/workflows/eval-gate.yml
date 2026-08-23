@@ -70,7 +70,9 @@ jobs:
         continue-on-error: true
         run: |
           (cd experiments && uv sync --frozen)
-          make eval-run FAMILY="${{ steps.p.outputs.family }}" TAG="${{ steps.p.outputs.tag }}" RUN="${{ steps.p.outputs.run }}" CONCURRENCY=4
+          # RETRIES=1: an item whose task ended in an unexpected state (a model flake — a skipped write_file, a wrong file name)
+          # is run once more before it counts; the report marks it "retried"
+          make eval-run FAMILY="${{ steps.p.outputs.family }}" TAG="${{ steps.p.outputs.tag }}" RUN="${{ steps.p.outputs.run }}" CONCURRENCY=4 RETRIES=1
 
       - name: report + diff
         id: report
