@@ -186,6 +186,9 @@ links) are the acceptance tests for the new layout.
 11. Git-backed workspace — per-task clones of the user's target repo, accepted work pushed, rollback of rejected attempts, draft PRs, local project memory (see "Git-Backed Workspace") — done
 12. CI/CD — eval gate + deploy pipeline as described above (depends on 10 and 11)
 13. Unifying Helm chart into a single `helm install`
+14. Release readiness — delete redundant or unused files; run a security review, a frontend review and an architecture review
+    and fix what they find; arrange all documentation (a top-level README that explains the project, its structure, how to
+    run it, every component's README consistent); publish as an MIT-licensed project (LICENSE, headers where customary)
 
 ## Open Questions for Later Discussion
 - Evaluation dataset structure: how many "simple" tasks are representative, and what exactly is the golden output for each
