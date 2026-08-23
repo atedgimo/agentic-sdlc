@@ -124,8 +124,26 @@ so files from earlier features accumulate (Testing once flagged them as "unautho
   `requireApproval`) when pushing to a protected branch
 - **Why**: a real SDLC loop (branch → PR → review → CI on the PR), a clean reproducible start per task, and the inlet
   for the CI/CD step: the deploy pipeline can act on PRs the agents open
+- **The target repository is the user's**: a new, dedicated GitHub repository provided by the user for the agents to
+  work on (the sample calculator today, real projects later) — never this platform monorepo, so agent commits and PRs
+  can never conflict with platform development
+- **Where the checkout lives**: the ToolServer's PVC `/workspace` stays the working storage — one clone per task
+  (`/workspace/<task-id>/`, branch `asdlc/<task-id>`) so concurrent tasks never share a tree; the remote is the source
+  of truth and the PVC is a cache that can be wiped (`make workspace-reset` becomes "delete stale clones"). Per-task
+  pods with an `emptyDir` are the later, fully isolated variant
+- **Agent memory** (kagent ships a `Memory` CRD, `memories.kagent.dev`): consider giving agents memory across tasks —
+  the Coder remembering a project's conventions, the PDM a product's vocabulary, the Testing agent known flaky tests.
+  Decide what is remembered, where it lives (kagent Memory provider vs. our Postgres), and how it is scoped (per
+  project). Caveat: memory makes runs path-dependent — evaluation items (step 10) must run with memory off or from a
+  fixed snapshot, otherwise the dataset scores stop being comparable
+- **Rollback of rejected attempts** (required — found by the step-10 baseline): when a gate rejects an attempt, its
+  writes must not survive into the next one. Today an out-of-scope file written by a rejected Coder attempt stays in the
+  workspace and every later verification fails on it until the loop is exhausted. With a git-backed workspace each attempt
+  is a commit on the task branch and a rejection is a `reset --hard` to the last accepted commit; Testing then verifies
+  exactly the accepted state
 - **Decisions to make**: one branch per task vs. per work item; squash on completion; what the dataset step stores as
-  a project state (a git ref); whether Testing gets its own clone (isolation) or fetches into the Coder's
+  a project state (a git ref); whether Testing gets its own clone (isolation) or fetches into the Coder's; memory on or
+  off per pipeline
 
 ## UI v2 — from a Mockup
 After step 8 the user provides a mockup; the board is redesigned against it. The data contract stays (SSE

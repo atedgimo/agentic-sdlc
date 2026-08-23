@@ -94,8 +94,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return await _create_and_run(spec)
 
     @app.post("/features", status_code=202)
-    async def create_feature(request: FeatureRequest, auto_approve: bool = False, max_loops: int | None = None) -> dict[str, str]:
-        return await _create_and_run(TaskSpec(request=request, auto_approve=auto_approve, max_loops=max_loops))
+    async def create_feature(request: FeatureRequest, auto_approve: bool = False, max_loops: int | None = None,
+                             unattended: bool = False) -> dict[str, str]:
+        return await _create_and_run(TaskSpec(request=request, auto_approve=auto_approve, max_loops=max_loops, unattended=unattended))
 
     @app.post("/features/markdown", status_code=202)
     async def create_feature_markdown(req: Request, source_ref: str | None = None, auto_approve: bool = False,
@@ -108,9 +109,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return await _create_and_run(TaskSpec(request=fr, auto_approve=auto_approve, max_loops=max_loops))
 
     @app.get("/tasks")
-    async def list_tasks(state: TaskState | None = Query(default=None)) -> list[Task]:
+    async def list_tasks(state: TaskState | None = Query(default=None), run: str | None = None) -> list[Task]:
         tasks = await orch.repo.list()
-        return [t for t in tasks if state is None or t.state is state]
+        return [t for t in tasks if (state is None or t.state is state) and (run is None or (t.spec.eval is not None and t.spec.eval.run == run))]
 
     @app.get("/tasks/{task_id}")
     async def get_task(task_id: str) -> Task:

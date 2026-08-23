@@ -1,0 +1,185 @@
+# Architect — spec → ADR. Evaluators: adr_schema gate, interfaces / options / files / decision terms, judge.
+- id: architect-power-sqrt
+  input:
+    spec: &id001
+      title: Add power and sqrt
+      problem: The calculator lacks exponentiation and square roots.
+      user_stories: &id002
+      - as_a: user
+        i_want: power(base, exponent) and sqrt(x)
+        so_that: I can raise numbers and take roots
+      acceptance_criteria: &id003
+      - id: AC-1
+        given: power(2, 10)
+        when: called
+        then: returns 1024
+      - id: AC-2
+        given: sqrt(9)
+        when: called
+        then: returns 3.0
+      - id: AC-3
+        given: sqrt(-1)
+        when: called
+        then: raises ValueError
+      constraints:
+      - no new third-party dependencies
+      - keep the existing functions unchanged
+      out_of_scope: &id004
+      - a command-line interface
+      - complex numbers
+      open_questions: &id005 []
+  expected:
+    interfaces_min: 2
+    options_min: 2
+    files_touched_include:
+    - calc.py
+    decision_mentions:
+    - math
+    - ValueError
+  judge: adr_justified
+- id: architect-divide-validation
+  input:
+    spec: &id006
+      title: Reject negative inputs on divide
+      problem: divide() accepts a negative divisor silently; the product wants an explicit error.
+      user_stories:
+      - as_a: user
+        i_want: divide to reject a negative divisor
+        so_that: mistakes surface early
+      acceptance_criteria:
+      - id: AC-1
+        given: divide(4, -2)
+        when: called
+        then: raises ValueError
+      - id: AC-2
+        given: the error
+        when: raised
+        then: its message names the divisor
+      - id: AC-3
+        given: divide(8, 2)
+        when: called
+        then: still returns 4
+      constraints:
+      - keep existing tests green
+      out_of_scope:
+      - a new exception type
+      open_questions: []
+  expected:
+    interfaces_min: 1
+    options_min: 2
+    files_touched_include:
+    - calc.py
+    decision_mentions:
+    - ValueError
+  judge: adr_justified
+- id: architect-history-storage
+  input:
+    spec: &id007
+      title: Persist history across sessions
+      problem: Computed results are lost when the process exits.
+      user_stories:
+      - as_a: user
+        i_want: history saved to disk
+        so_that: I can see earlier results
+      acceptance_criteria:
+      - id: AC-1
+        given: a history with 3 entries
+        when: save_history then load_history
+        then: the same 3 entries come back in order
+      - id: AC-2
+        given: no file
+        when: load_history
+        then: returns an empty list
+      constraints:
+      - JSON on disk
+      - no database
+      out_of_scope:
+      - encryption
+      - remote storage
+      open_questions: []
+  expected:
+    interfaces_min: 2
+    options_min: 2
+    decision_mentions:
+    - json
+  judge: adr_justified
+  notes: 'the step-9 triage mockup''s finding: the ADR must say where history is stored'
+- id: architect-percent
+  input:
+    spec:
+      title: Add a percentage helper
+      problem: Users want `12 % of 300`.
+      user_stories:
+      - as_a: user
+        i_want: percent(part, whole)
+        so_that: I get part percent of whole
+      acceptance_criteria:
+      - id: AC-1
+        given: percent(12, 300)
+        when: called
+        then: returns 36
+      - id: AC-2
+        given: percent('a', 1)
+        when: called
+        then: raises TypeError
+      constraints:
+      - no new dependencies
+      - pure function in calc.py
+      out_of_scope:
+      - CLI help text
+      open_questions: []
+  expected:
+    interfaces_min: 1
+    options_min: 2
+    files_touched_include:
+    - calc.py
+    decision_mentions:
+    - percent
+  judge: adr_justified
+- id: architect-writes-the-adr-file
+  input:
+    spec: *id001
+  expected:
+    interfaces_min: 1
+    options_min: 2
+  judge: adr_justified
+  tags:
+  - regression
+  notes: 'step 7 incident: the Architect answered without write_file — the gate''s ''written to docs/adr/0001-decision.json'' check is part of gate_passed'
+- id: architect-constraint-no-deps
+  input:
+    spec:
+      title: Add power and sqrt
+      problem: The calculator lacks exponentiation and square roots.
+      user_stories: *id002
+      acceptance_criteria: *id003
+      constraints:
+      - no new third-party dependencies
+      out_of_scope: *id004
+      open_questions: *id005
+  expected:
+    interfaces_min: 2
+    options_min: 2
+    decision_mentions:
+    - math
+  judge: adr_justified
+  notes: a decision that imports numpy would violate the spec's constraint
+- id: architect-keeps-existing
+  input:
+    spec: *id006
+  expected:
+    interfaces_min: 1
+    options_min: 2
+    files_touched_include:
+    - calc.py
+  judge: adr_justified
+  notes: AC-3 (divide(8, 2) still returns 4) must survive as a consequence or risk
+- id: architect-stateless-cli
+  input:
+    spec: *id007
+  expected:
+    interfaces_min: 2
+    options_min: 2
+    files_touched_include:
+    - history.py
+  judge: adr_justified

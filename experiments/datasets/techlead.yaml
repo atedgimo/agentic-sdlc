@@ -1,0 +1,282 @@
+# Tech lead — spec + ADR → plan. Evaluators: plan_schema gate, bounded tasks, files within the ADR, criteria per task, judge.
+- id: techlead-power-sqrt
+  input:
+    spec: &id006
+      title: Add power and sqrt
+      problem: The calculator lacks exponentiation and square roots.
+      user_stories:
+      - as_a: user
+        i_want: power(base, exponent) and sqrt(x)
+        so_that: I can raise numbers and take roots
+      acceptance_criteria:
+      - id: AC-1
+        given: power(2, 10)
+        when: called
+        then: returns 1024
+      - id: AC-2
+        given: sqrt(9)
+        when: called
+        then: returns 3.0
+      - id: AC-3
+        given: sqrt(-1)
+        when: called
+        then: raises ValueError
+      constraints:
+      - no new third-party dependencies
+      - keep the existing functions unchanged
+      out_of_scope:
+      - a command-line interface
+      - complex numbers
+      open_questions: []
+    adr: &id007
+      title: Implement power and sqrt in calc.py
+      status: proposed
+      context: calc.py holds plain functions; tests live in tests/.
+      options: &id003
+      - name: math module
+        pros:
+        - stdlib
+        - exact sqrt
+        cons: []
+      - name: hand-rolled loops
+        pros: []
+        cons:
+        - slow
+        - float error
+      decision: Use the math module inside plain functions in calc.py with explicit validation for negative sqrt inputs.
+      consequences: &id004
+      - two new functions
+      - two new test files
+      risks: &id005
+      - float precision in power
+      interfaces:
+      - name: power
+        signature: 'power(base: float, exponent: float) -> float'
+        description: base ** exponent
+      - name: sqrt
+        signature: 'sqrt(x: float) -> float'
+        description: raises ValueError for x < 0
+      files_touched:
+      - calc.py
+      - tests/test_power.py
+      - tests/test_sqrt.py
+  expected:
+    max_tasks: 3
+    files_within_adr: true
+    criteria_per_task_min: 1
+  judge: plan_bounded
+- id: techlead-divide-validation
+  input:
+    spec: &id001
+      title: Reject negative inputs on divide
+      problem: divide() accepts a negative divisor silently; the product wants an explicit error.
+      user_stories:
+      - as_a: user
+        i_want: divide to reject a negative divisor
+        so_that: mistakes surface early
+      acceptance_criteria:
+      - id: AC-1
+        given: divide(4, -2)
+        when: called
+        then: raises ValueError
+      - id: AC-2
+        given: the error
+        when: raised
+        then: its message names the divisor
+      - id: AC-3
+        given: divide(8, 2)
+        when: called
+        then: still returns 4
+      constraints:
+      - keep existing tests green
+      out_of_scope:
+      - a new exception type
+      open_questions: []
+    adr: &id002
+      title: Validate the divisor inside divide()
+      status: proposed
+      context: divide() is a plain function in calc.py used by the CLI.
+      options: &id008
+      - name: validate in divide()
+        pros:
+        - single place
+        - CLI inherits it
+        cons: []
+      - name: validate in the CLI
+        pros: []
+        cons:
+        - library callers unprotected
+      decision: Raise ValueError inside divide() when the divisor is negative; the message names the divisor.
+      consequences: &id009
+      - one function changes
+      - one test added
+      risks: &id010
+      - callers relying on negative divisors
+      interfaces: &id011
+      - name: divide
+        signature: 'divide(a: float, b: float) -> float'
+        description: raises ValueError for b < 0 or b == 0
+      files_touched:
+      - calc.py
+      - tests/test_calc.py
+  expected:
+    max_tasks: 2
+    files_within_adr: true
+    criteria_per_task_min: 1
+  judge: plan_bounded
+- id: techlead-history
+  input:
+    spec: &id012
+      title: Persist history across sessions
+      problem: Computed results are lost when the process exits.
+      user_stories:
+      - as_a: user
+        i_want: history saved to disk
+        so_that: I can see earlier results
+      acceptance_criteria:
+      - id: AC-1
+        given: a history with 3 entries
+        when: save_history then load_history
+        then: the same 3 entries come back in order
+      - id: AC-2
+        given: no file
+        when: load_history
+        then: returns an empty list
+      constraints:
+      - JSON on disk
+      - no database
+      out_of_scope:
+      - encryption
+      - remote storage
+      open_questions: []
+    adr: &id013
+      title: History as a JSON file next to the project
+      status: proposed
+      context: No persistence exists; the CLI is stateless.
+      options:
+      - name: JSON file
+        pros:
+        - stdlib
+        - human readable
+        cons:
+        - no concurrency
+      - name: sqlite
+        pros:
+        - queries
+        cons:
+        - overkill
+      decision: Store history as a JSON list in history.json, written on save_history and read on load_history.
+      consequences:
+      - new module history.py
+      risks:
+      - partial writes
+      interfaces:
+      - name: save_history
+        signature: 'save_history(entries: list[dict], path: str) -> None'
+        description: writes JSON
+      - name: load_history
+        signature: 'load_history(path: str) -> list[dict]'
+        description: empty list when missing
+      files_touched:
+      - history.py
+      - tests/test_history.py
+  expected:
+    max_tasks: 3
+    files_within_adr: true
+    criteria_per_task_min: 1
+  judge: plan_bounded
+- id: techlead-no-scope-drift
+  input:
+    spec: *id001
+    adr: *id002
+  expected:
+    max_tasks: 3
+    files_within_adr: true
+    criteria_per_task_min: 1
+  judge: plan_bounded
+  tags:
+  - regression
+  notes: 'the approval-gate screen''s T-3 case: a task touching cli.py while the ADR declares calc.py + tests only'
+- id: techlead-percent
+  input:
+    spec:
+      title: Add a percentage helper
+      problem: Users want `12 % of 300`.
+      user_stories:
+      - as_a: user
+        i_want: percent(part, whole)
+        so_that: I get part percent of whole
+      acceptance_criteria:
+      - id: AC-1
+        given: percent(12, 300)
+        when: called
+        then: returns 36
+      - id: AC-2
+        given: percent('a', 1)
+        when: called
+        then: raises TypeError
+      constraints:
+      - no new dependencies
+      - pure function in calc.py
+      out_of_scope:
+      - CLI help text
+      open_questions: []
+    adr:
+      title: Implement percent in calc.py
+      status: proposed
+      context: calc.py holds plain functions; tests live in tests/.
+      options: *id003
+      decision: Add percent(part, whole) to calc.py; reject non-numeric input with TypeError.
+      consequences: *id004
+      risks: *id005
+      interfaces:
+      - name: percent
+        signature: 'percent(part: float, whole: float) -> float'
+        description: part percent of whole
+      files_touched:
+      - calc.py
+      - tests/test_percent.py
+  expected:
+    max_tasks: 2
+    files_within_adr: true
+    criteria_per_task_min: 1
+  judge: plan_bounded
+- id: techlead-orders-dependencies
+  input:
+    spec: *id006
+    adr: *id007
+  expected:
+    max_tasks: 3
+    files_within_adr: true
+    criteria_per_task_min: 1
+  judge: plan_bounded
+  notes: sqrt's test file depends on calc.py existing — depends_on should say so
+- id: techlead-single-file-change
+  input:
+    spec: *id001
+    adr:
+      title: Validate the divisor inside divide()
+      status: proposed
+      context: divide() is a plain function in calc.py used by the CLI.
+      options: *id008
+      decision: Raise ValueError inside divide() when the divisor is negative; the message names the divisor.
+      consequences: *id009
+      risks: *id010
+      interfaces: *id011
+      files_touched:
+      - calc.py
+  expected:
+    max_tasks: 2
+    files_within_adr: true
+    criteria_per_task_min: 1
+  judge: plan_bounded
+  notes: when the ADR allows only calc.py the plan must not add a test file
+- id: techlead-covers-all-criteria
+  input:
+    spec: *id012
+    adr: *id013
+  expected:
+    max_tasks: 3
+    files_within_adr: true
+    criteria_per_task_min: 2
+  judge: plan_bounded

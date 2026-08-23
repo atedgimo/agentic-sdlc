@@ -49,6 +49,32 @@ class FeatureRequest(BaseModel):
     source_ref: str | None = None
 
 
+class Artifacts(BaseModel):
+    spec: dict[str, Any] | None = None
+    adr: dict[str, Any] | None = None
+    plan: dict[str, Any] | None = None
+
+    def get(self, kind: str) -> dict[str, Any] | None:
+        return getattr(self, kind, None)
+
+    def set(self, kind: str, value: dict[str, Any] | None) -> None:
+        setattr(self, kind, value)
+
+
+class EvalSpec(BaseModel):
+    """Step 10: run ONE declared pipeline step on given inputs — the evaluation harness. The step is cloned from the
+    declared pipeline (same prompt, gate, artifact path), approvals are off, gated tools are auto-approved, loops are 0;
+    the task record then carries the gate checks, artifact, verdict and evidence the evaluators need."""
+
+    step: str = Field(description="a declared step: spec | design | plan | implement | verify")
+    artifacts: Artifacts = Field(default_factory=Artifacts, description="upstream artifacts the step reads (spec / adr / plan)")
+    work_item: int | None = Field(default=None, description="index into artifacts.plan.tasks for implement / verify")
+    files_allowed: list[str] = Field(default_factory=list, description="scope for implement when no plan item is given")
+    dataset: str | None = None
+    item: str | None = None
+    run: str | None = None
+
+
 class TaskSpec(BaseModel):
     """What the caller asks for: a goal (code pipeline / ad-hoc) or a feature request (feature pipeline)."""
 
@@ -59,6 +85,8 @@ class TaskSpec(BaseModel):
     agent: str | None = Field(default=None, description="Run a single step with this agent only (ad-hoc, no gate, no approval)")
     max_loops: int | None = Field(default=None, ge=0, le=10)
     auto_approve: bool = Field(default=False, description="Skip human approvals (demos, tests, CI)")
+    unattended: bool = Field(default=False, description="Also answer gated tool calls automatically (evaluations, CI)")
+    eval: EvalSpec | None = Field(default=None, description="Step 10: evaluate one step on given inputs (pipeline 'eval')")
 
     @model_validator(mode="after")
     def _derive(self) -> "TaskSpec":
@@ -66,6 +94,12 @@ class TaskSpec(BaseModel):
             self.project = self.request.project
             if not self.goal:
                 self.goal = self.request.title
+        if self.eval is not None:
+            self.pipeline = "eval"
+            self.auto_approve = True
+            self.unattended = True
+            if not self.goal:
+                self.goal = f"eval {self.eval.dataset or ''}/{self.eval.item or self.eval.step}".strip("/ ")
         if not self.goal or not self.goal.strip():
             raise ValueError("either goal or request is required")
         if self.pipeline is None:
@@ -194,18 +228,6 @@ class Event(BaseModel):
     text: str
     data: dict[str, Any] = Field(default_factory=dict)
     trace_url: str | None = None
-
-
-class Artifacts(BaseModel):
-    spec: dict[str, Any] | None = None
-    adr: dict[str, Any] | None = None
-    plan: dict[str, Any] | None = None
-
-    def get(self, kind: str) -> dict[str, Any] | None:
-        return getattr(self, kind, None)
-
-    def set(self, kind: str, value: dict[str, Any]) -> None:
-        setattr(self, kind, value)
 
 
 class Task(BaseModel):

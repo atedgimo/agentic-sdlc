@@ -30,6 +30,7 @@ from .store import TaskRepository
 log = logging.getLogger(__name__)
 
 RATE_LIMIT_MARKERS = ("429", "RESOURCE_EXHAUSTED", "rate limit", "Rate limit")
+GLITCH_MARKERS = ("Malformed function call",)  # Gemini emitting a tool call as text (big JSON args) — kagent marks the task failed
 ACTIVE = (TaskState.queued, TaskState.running)
 PAUSED = "paused"  # _run_attempt outcome: the agent waits for a human's answer to a gated tool call
 MAX_PAUSES_PER_ATTEMPT = 20
@@ -100,14 +101,24 @@ class Orchestrator:
 
     # ---- commands -------------------------------------------------------------
     async def create(self, spec: TaskSpec) -> Task:
-        name = "adhoc" if spec.agent else (spec.pipeline or "code")
-        if name != "adhoc":
+        name = "eval" if spec.eval else ("adhoc" if spec.agent else (spec.pipeline or "code"))
+        if name == "eval":
+            self._eval_step(spec.eval.step)  # KeyError for unknown steps → 422 in the API
+        elif name != "adhoc":
             self.pipeline.steps_for(name)  # KeyError for unknown pipelines → 422 in the API
         task = Task(spec=spec)
         task.cursor.pipeline = name
-        task.max_loops = spec.max_loops if spec.max_loops is not None else (self.pipeline.max_loops(name) if name != "adhoc" else 0)
+        task.max_loops = spec.max_loops if spec.max_loops is not None else (self.pipeline.max_loops(name) if name not in ("adhoc", "eval") else 0)
+        if spec.eval is not None:
+            task.artifacts = spec.eval.artifacts.model_copy(deep=True)
+            task.cursor.work_item = spec.eval.work_item
+            if spec.eval.files_allowed and task.artifacts.plan is None and spec.eval.work_item is None:
+                # implement/verify without a plan item: a one-item plan carries the scope
+                task.artifacts.plan = {"tasks": [{"id": "E1", "title": spec.goal, "description": spec.goal,
+                                                  "files_allowed": list(spec.eval.files_allowed), "acceptance_criteria": [], "depends_on": []}]}
+                task.cursor.work_item = 0
         await self.repo.save(task)
-        src = spec.request.source if spec.request else "api"
+        src = "eval" if spec.eval else (spec.request.source if spec.request else "api")
         await self._event("filed", task, "you" if src == "ui" else "system",
                           f"{'feature request' if spec.request else 'task'} from the {src} — pipeline {name}"
                           + (", auto_approve on" if spec.auto_approve else ""),
@@ -273,9 +284,20 @@ class Orchestrator:
         }.get(step.artifact_kind or "", "verifying" + where + label if step.gate == "testing_verdict" else "implementing" + where + label)
 
     # ---- the engine -------------------------------------------------------------
+    def _eval_step(self, name: str) -> PipelineStep:
+        """The declared step `name` (first pipeline that has it), cloned for an unattended single-attempt run."""
+        for pipeline in ("feature", "code", *sorted(self.pipeline.pipelines)):
+            for st in self.pipeline.pipelines.get(pipeline, []):
+                if st.step == name:
+                    # one attempt, no approval, no loop, and no walk over the plan's other work items
+                    return st.model_copy(update={"approval": False, "on_fail": None, "per_work_item": False})
+        raise KeyError(f"unknown step {name!r} (known: {sorted({s.step for steps in self.pipeline.pipelines.values() for s in steps})})")
+
     def _steps(self, task: Task) -> list[PipelineStep]:
         if task.cursor.pipeline == "adhoc":
             return [PipelineStep(step=task.spec.agent or "adhoc", agent=task.spec.agent or "")]
+        if task.cursor.pipeline == "eval" and task.spec.eval is not None:
+            return [self._eval_step(task.spec.eval.step)]
         return self.pipeline.steps_for(task.cursor.pipeline)
 
     async def advance(self, task_id: str) -> Task:
@@ -363,8 +385,13 @@ class Orchestrator:
 
     async def _traced_attempt(self, task: Task, step: PipelineStep, attempt: Attempt, url: str, text: str, ctx: dict[str, Any],
                               resume: tuple[bool, str | None, str, str | None] | None = None) -> GateResult | str | None:
-        with tracing.task_trace("orchestrate-task", tags=["orchestrator", "step-6", task.cursor.pipeline, step.agent],
-                                metadata={"task_id": task.id, "project": task.spec.project, "step": step.step, "attempt": attempt.n},
+        tags = ["orchestrator", "step-6", task.cursor.pipeline, step.agent]
+        metadata: dict[str, Any] = {"task_id": task.id, "project": task.spec.project, "step": step.step, "attempt": attempt.n}
+        if task.spec.eval is not None:
+            ev = task.spec.eval
+            tags += ["eval"] + ([f"eval:{ev.run}"] if ev.run else []) + ([f"dataset:{ev.dataset}"] if ev.dataset else [])
+            metadata |= {"dataset": ev.dataset or "", "item": ev.item or "", "run": ev.run or ""}
+        with tracing.task_trace("orchestrate-task", tags=tags, metadata=metadata,
                                 trace_id=task.trace_id, parent_span_id=task.trace_span_id) as root:
             if task.trace_id is None:
                 if root is not None:
@@ -449,7 +476,8 @@ class Orchestrator:
 
     def _gate_ctx(self, task: Task, step: PipelineStep) -> dict[str, Any]:
         item = task.work_item() or {}
-        return {"project": task.spec.project, "artifact_path": step.artifact_path, "files_allowed": item.get("files_allowed") or []}
+        allowed = item.get("files_allowed") or (task.spec.eval.files_allowed if task.spec.eval else []) or []
+        return {"project": task.spec.project, "artifact_path": step.artifact_path, "files_allowed": list(allowed)}
 
     def _move_forward(self, task: Task) -> None:
         """Advance the cursor after a passed (and approved) step; handles the per-work-item block."""
@@ -573,7 +601,7 @@ class Orchestrator:
                 return result
             req = requests[0]
             digest = hitl.args_digest(req.args)
-            verdict, why = policy.decide_tool(step, ctx, req)
+            verdict, why = ("auto", "unattended run") if task is not None and task.spec.unattended else policy.decide_tool(step, ctx, req)
             repeated = any(d.tool == req.name and d.args_digest == digest and d.decision == "reject" for d in attempt.approvals)
             if repeated:
                 attempt.approvals.append(ToolDecision(tool=req.name, args_digest=digest, decision="reject", auto=True,
@@ -631,10 +659,11 @@ class Orchestrator:
                 # ended without a final text is real (Gemini does that) — the gate decides, no re-run
                 silent_end = state == "working" and did_work and not out.strip()
                 paused = hitl.is_paused(result)  # waiting for a tool approval — never a failure, never re-sent
-                transient = state != "completed" and not silent_end and not paused and (is_rate_limited(out) or not out.strip())
+                glitch = state == "failed" and any(m in out for m in GLITCH_MARKERS)
+                transient = state != "completed" and not silent_end and not paused and (is_rate_limited(out) or not out.strip() or glitch)
                 if not transient or i == self.retry_attempts - 1:
                     return result
-                last = RuntimeError(f"agent ended {state!r} ({'rate-limited' if is_rate_limited(out) else 'no output'}): {out[:120]}")
+                last = RuntimeError(f"agent ended {state!r} ({'rate-limited' if is_rate_limited(out) else 'model glitch' if glitch else 'no output'}): {out[:120]}")
             attempt.retries += 1
             delay = self.retry_backoff * (i + 1)
             log.warning("rate limited (%s) — retry %d/%d in %.0fs", last, i + 1, self.retry_attempts - 1, delay)

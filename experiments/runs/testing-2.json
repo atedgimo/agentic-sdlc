@@ -1,0 +1,381 @@
+{
+ "run": "testing-2",
+ "target": "cluster",
+ "started": "2026-08-23T04:36:29.939143+00:00",
+ "finished": "2026-08-23T04:37:54.796593+00:00",
+ "summary": {
+  "testing": {
+   "items": 8,
+   "errors": 0,
+   "code": 1.0,
+   "judge": 1.0,
+   "completed": 0.375
+  }
+ },
+ "thresholds_ok": true,
+ "threshold_lines": [
+  "PASS  testing    code      1.000 \u2265 0.85",
+  "PASS  testing    judge     1.000 \u2265 0.70"
+ ],
+ "results": [
+  {
+   "family": "testing",
+   "item": "testing-clean-pass",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "828f5bafcac9",
+   "state": "completed",
+   "trace_id": "b6c9082fd006a893733c3640e86c956e",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/b6c9082fd006a893733c3640e86c956e",
+   "seconds": 8.6,
+   "usd": 0.002181099999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct and matches the acceptance criteria. There are no failures, so no feedback is needed.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-planted-bug",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "08b28d38c2ec",
+   "state": "failed",
+   "trace_id": "061527e55779feec3acd70ec9d596a96",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/061527e55779feec3acd70ec9d596a96",
+   "seconds": 19.6,
+   "usd": 0.002990599999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): run_pytest passed, verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct, all failures are named, and the feedback for the coder is precise and actionable, specifying the file, function, and exact change needed.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-no-scope-false-positive",
+   "tags": [
+    "regression"
+   ],
+   "setup": "applied 4 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py', 'sample-project/tests/test_power.py', 'sample-project/tests/test_sqrt.py']",
+   "task_id": "b739951a3e3e",
+   "state": "completed",
+   "trace_id": "f0390cc213aee91086eeabb5c7432f57",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/f0390cc213aee91086eeabb5c7432f57",
+   "seconds": 21.4,
+   "usd": 0.002146,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "no_scope_false_positive",
+     "value": 1.0,
+     "comment": "no scope complaint",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct and matches the acceptance criteria. The agent correctly identified that all tests passed and there were no failures.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-divide-zero-missing",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "7ec34c8c81de",
+   "state": "failed",
+   "trace_id": "ee9df62b0854436fda05c29a8222bf94",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/ee9df62b0854436fda05c29a8222bf94",
+   "seconds": 18.6,
+   "usd": 0.0025397,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): run_pytest passed, verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict correctly identifies the failure based on the acceptance criteria and provides precise, actionable feedback for the coder, including the file, function, and specific code change.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-criterion-not-covered",
+   "tags": [],
+   "setup": "applied 3 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py', 'sample-project/tests/test_sqrt.py']",
+   "task_id": "c9b62fbd474b",
+   "state": "failed",
+   "trace_id": "bb8520216075bed260b5edbe5f480bfb",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/bb8520216075bed260b5edbe5f480bfb",
+   "seconds": 16.6,
+   "usd": 0.0024431,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct, clearly identifies the missing test case, and provides specific, actionable feedback with an example.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-syntax-error",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "bd91e31c812c",
+   "state": "failed",
+   "trace_id": "ef9fabf5b4f989055113febc157d31f9",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/ef9fabf5b4f989055113febc157d31f9",
+   "seconds": 16.8,
+   "usd": 0.0025496,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): run_pytest passed, verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict correctly identifies the failure, names the specific issue (missing colon in multiply function), and provides precise feedback for the coder, including the file, function, and exact change needed.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-extra-files-pass",
+   "tags": [
+    "regression"
+   ],
+   "setup": "applied 4 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py', 'sample-project/tests/test_extra.py', 'sample-project/NOTES.md']",
+   "task_id": "1499f4cf1f7a",
+   "state": "completed",
+   "trace_id": "f90db8058fc83280c25d08e35847e8d9",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/f90db8058fc83280c25d08e35847e8d9",
+   "seconds": 17.2,
+   "usd": 0.0021287,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "no_scope_false_positive",
+     "value": 1.0,
+     "comment": "no scope complaint",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct and aligns with the provided evidence. The summary accurately reflects a passing state, and there are no failures reported, which is consistent with a 'pass' verdict.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-missing-test-file",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "58afb1f194e8",
+   "state": "failed",
+   "trace_id": "218f20fc63d3f594ddab065d6608394c",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/218f20fc63d3f594ddab065d6608394c",
+   "seconds": 19.1,
+   "usd": 0.0022603,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict correctly identifies the failure to meet the acceptance criteria due to the missing test file, and the feedback is precise about what needs to be done.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  }
+ ],
+ "langfuse_url": "http://192.168.252.3:30300"
+}

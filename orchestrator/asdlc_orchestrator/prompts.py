@@ -81,8 +81,11 @@ def plan_text(task: Task, step: PipelineStep, feedback: str | None) -> str:
             f"Specification (docs/spec.json):\n{_doc(task.artifacts.spec, 3500)}\n\n"
             f"ADR (docs/adr):\n{_doc(task.artifacts.adr, 3500)}\n\n"
             "Your job: break the ADR into 1–3 concrete, bounded tasks for a Coder agent. Each task must list the exact "
-            "files the Coder may write (`files_allowed`, relative to the project directory — include the new test file the "
-            "task must create, e.g. tests/test_power.py) and checkable acceptance criteria (ideally named tests). Tasks run in order."
+            "files the Coder may write (`files_allowed`, relative to the project directory) and checkable acceptance criteria "
+            "(ideally named tests). Tasks run in order.\n"
+            "Scope rule: a task that implements or changes behaviour MUST list the test file that covers it in files_allowed "
+            "(the ADR's files_touched names them, e.g. tests/test_power.py) — the Coder cannot write a file that is not listed, "
+            "and the Testing agent fails an item whose criteria have no test. Never list files the ADR does not touch."
             + _artifact_rules("plan", step.artifact_path) + _feedback(feedback, "the plan gate"))
 
 

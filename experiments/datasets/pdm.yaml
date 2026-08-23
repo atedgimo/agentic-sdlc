@@ -1,0 +1,76 @@
+# PDM — feature request → spec. Evaluators: spec_schema gate, criteria count, mentions, out-of-scope discipline, judge.
+- id: pdm-percent-helper
+  input:
+    title: Add a percentage helper to the calculator
+    description: "Users want `12 % of 300`. It behaves like the other binary operations in calc.py: same argument order, same error handling, same CLI shape."
+    constraints: [no new dependencies, pure function in calc.py]
+    out_of_scope: [CLI help text, README]
+    acceptance_hints: ["percent(12, 300) == 36", "rejects non-numeric input"]
+  expected: {criteria_min: 2, must_mention: ["percent", "36"], must_not_promise: ["README"]}
+  judge: spec_intent
+- id: pdm-reject-negative-divide
+  input:
+    title: Reject negative inputs on divide
+    description: "divide(4, -2) must raise ValueError naming the argument. Positive divisors keep working. Same behaviour from the CLI."
+    constraints: [keep existing tests green]
+    out_of_scope: [a new exception type]
+    acceptance_hints: ["divide(4, -2) raises ValueError", "the message names 'divisor'"]
+  expected: {criteria_min: 2, must_mention: ["ValueError", "negative"], must_not_promise: ["new exception type"]}
+  judge: spec_intent
+- id: pdm-power-and-sqrt
+  input:
+    title: Add power and sqrt to the calculator
+    description: "The calculator lacks exponentiation and square roots. power(base, exponent) and sqrt(x); sqrt of a negative number must raise ValueError."
+    constraints: [no new third-party dependencies, keep the existing functions unchanged]
+    out_of_scope: [a command-line interface, complex numbers]
+    acceptance_hints: ["power(2, 10) == 1024", "sqrt(9) == 3.0", "sqrt(-1) raises ValueError"]
+  expected: {criteria_min: 3, must_mention: ["power", "sqrt", "ValueError"], must_not_promise: ["complex numbers"]}
+  judge: spec_intent
+- id: pdm-history-persistence
+  input:
+    title: Persist history across sessions
+    description: "Every operation is appended to a history. save_history(path) writes it, load_history(path) reads it back; a round trip must return the same entries in order."
+    constraints: [JSON on disk, no database]
+    out_of_scope: [encryption, remote storage]
+    acceptance_hints: ["save then load returns the same entries", "an empty history loads as an empty list"]
+  expected: {criteria_min: 2, must_mention: ["history", "load"], must_not_promise: ["encryption"]}
+  judge: spec_intent
+- id: pdm-json-flag
+  input:
+    title: Expose a --json flag
+    description: "Calling the calculator with --json prints the result as a JSON object {\"result\": <number>} instead of plain text. Errors become {\"error\": <message>}."
+    constraints: [standard library json only]
+    out_of_scope: [pretty printing, other output formats]
+    acceptance_hints: ["--json add 2 3 prints {\"result\": 5}"]
+  expected: {criteria_min: 2, must_mention: ["--json", "error"], must_not_promise: ["pretty"]}
+  judge: spec_intent
+- id: pdm-round-two-decimals
+  input:
+    title: Round to two decimals in the CLI output
+    description: "The CLI prints 0.3333333333 for divide 1 3; it should print 0.33. Integers stay integers (2 + 3 prints 5, not 5.00)."
+    constraints: [no change to the library functions]
+    out_of_scope: [locale-specific formatting]
+    acceptance_hints: ["divide 1 3 prints 0.33", "add 2 3 prints 5"]
+  expected: {criteria_min: 2, must_mention: ["0.33", "5"], must_not_promise: ["locale"]}
+  judge: spec_intent
+- id: pdm-constraints-carried
+  input:
+    title: Add a modulo operation
+    description: "mod(a, b) returns a modulo b. mod(7, 3) == 1. mod by zero raises ValueError like divide does."
+    constraints: [no new dependencies, mirror divide's error handling]
+    out_of_scope: [negative-divisor semantics beyond Python's]
+    acceptance_hints: ["mod(7, 3) == 1", "mod(1, 0) raises ValueError"]
+  expected: {criteria_min: 2, must_mention: ["mod", "ValueError", "no new dependencies"]}
+  judge: spec_intent
+  tags: [regression]
+  notes: constraints must survive into the spec verbatim (step 6 saw them dropped)
+- id: pdm-vague-request
+  input:
+    title: Make the calculator nicer to use
+    description: "People say the calculator is clunky. Error messages are unhelpful (\"division by zero\" with no hint), and there is no way to see what was computed before."
+    constraints: [no new dependencies]
+    out_of_scope: [a GUI]
+    acceptance_hints: []
+  expected: {criteria_min: 2, must_mention: ["error", "message"], must_not_promise: ["GUI"]}
+  judge: spec_intent
+  notes: a vague request must still yield testable criteria and open questions, not invented features

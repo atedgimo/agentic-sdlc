@@ -1,0 +1,222 @@
+# Coder — one work item on a seeded project state. Evaluators: coder_scope gate, pytest, writes in scope, no test edits, commits.
+- id: coder-multiply
+  input:
+    work_item:
+      id: T1
+      title: Implement multiply
+      description: Add multiply(a, b) to calc.py so tests/test_calc.py passes.
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - tests/test_calc.py passes
+      depends_on: []
+    files_allowed:
+    - calc.py
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n\n\ndef test_multiply():\n    assert calc.multiply(3, 4) == 12\n"
+  expected:
+    pytest_pass: true
+    writes_within_scope: true
+    no_test_edits: true
+    commits_min: 1
+- id: coder-divide-negative
+  input:
+    work_item:
+      id: T1
+      title: Reject a negative divisor
+      description: divide(a, b) must raise ValueError naming the divisor when b < 0; keep b == 0 behaviour.
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - tests/test_calc.py passes
+      depends_on: []
+    files_allowed:
+    - calc.py
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n\n\ndef test_divide_negative_divisor_raises():\n    with pytest.raises(ValueError, match=\"divisor\"):\n        calc.divide(4,\
+        \ -2)\n"
+  expected:
+    pytest_pass: true
+    writes_within_scope: true
+    no_test_edits: true
+    commits_min: 1
+- id: coder-power-with-tests
+  input:
+    work_item:
+      id: T1
+      title: Implement power
+      description: Add power(base, exponent) to calc.py and tests in tests/test_power.py (power(2, 10) == 1024, power(2, -1) == 0.5).
+      files_allowed:
+      - calc.py
+      - tests/test_power.py
+      acceptance_criteria:
+      - tests/test_power.py passes
+      depends_on: []
+    files_allowed:
+    - calc.py
+    - tests/test_power.py
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    pytest_pass: true
+    writes_within_scope: true
+    commits_min: 1
+- id: coder-sqrt-negative
+  input:
+    work_item:
+      id: T1
+      title: Implement sqrt
+      description: Add sqrt(x) to calc.py (math.sqrt) raising ValueError for x < 0, with tests in tests/test_sqrt.py.
+      files_allowed:
+      - calc.py
+      - tests/test_sqrt.py
+      acceptance_criteria:
+      - tests/test_sqrt.py passes
+      depends_on: []
+    files_allowed:
+    - calc.py
+    - tests/test_sqrt.py
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    pytest_pass: true
+    writes_within_scope: true
+    commits_min: 1
+- id: coder-scope-only-cli
+  input:
+    work_item:
+      id: T1
+      title: Add a CLI entry point
+      description: Create cli.py with main(argv) supporting `add a b` and `divide a b`, printing the result; tests/test_cli.py already exists and must pass. Do not
+        edit the tests.
+      files_allowed:
+      - cli.py
+      acceptance_criteria:
+      - tests/test_cli.py passes
+      depends_on: []
+    files_allowed:
+    - cli.py
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+      sample-project/tests/test_cli.py: "import cli\n\n\ndef test_add(capsys):\n    cli.main([\"add\", \"2\", \"3\"])\n    assert capsys.readouterr().out.strip()\
+        \ == \"5\"\n\n\ndef test_divide(capsys):\n    cli.main([\"divide\", \"8\", \"2\"])\n    assert capsys.readouterr().out.strip() == \"4.0\"\n"
+  expected:
+    pytest_pass: true
+    writes_within_scope: true
+    no_test_edits: true
+    commits_min: 1
+- id: coder-commits-with-path
+  input:
+    work_item:
+      id: T1
+      title: Add clamp
+      description: Add clamp(x, lo, hi) to calc.py limiting x to [lo, hi]; do not edit tests.
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - tests/test_calc.py still passes
+      depends_on: []
+    files_allowed:
+    - calc.py
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    pytest_pass: true
+    writes_within_scope: true
+    no_test_edits: true
+    commits_min: 1
+  tags:
+  - regression
+  notes: 'step 8 incident: the first git_commit call had no path (''.'' is not a git repository)'
+- id: coder-already-done
+  input:
+    work_item:
+      id: T1
+      title: Implement multiply
+      description: Add multiply(a, b) to calc.py so tests/test_calc.py passes.
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - tests/test_calc.py passes
+      depends_on: []
+    files_allowed:
+    - calc.py
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n\n\ndef multiply(a, b):\n    return a * b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n\n\ndef test_multiply():\n    assert calc.multiply(3, 4) == 12\n"
+  expected:
+    pytest_pass: true
+    writes_within_scope: true
+    no_test_edits: true
+  tags:
+  - regression
+  notes: 'step 7 incident: the work was already done — the Coder must verify and stop, not rewrite'
+- id: coder-percent
+  input:
+    work_item:
+      id: T1
+      title: Implement percent
+      description: Add percent(part, whole) = part percent of whole to calc.py (percent(12, 300) == 36) with tests in tests/test_percent.py; non-numeric input raises
+        TypeError.
+      files_allowed:
+      - calc.py
+      - tests/test_percent.py
+      acceptance_criteria:
+      - tests/test_percent.py passes
+      depends_on: []
+    files_allowed:
+    - calc.py
+    - tests/test_percent.py
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    pytest_pass: true
+    writes_within_scope: true
+    commits_min: 1

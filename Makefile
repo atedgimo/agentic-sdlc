@@ -405,6 +405,32 @@ hitl-apply: ## Re-apply the Coder Agent with requireApproval [git_commit] and wa
 hitl-smoke: ## Live: a code task pauses before git_commit → (RESTART=1: restart the orchestrator while paused) → approve from the API → commit lands → Testing → done (≈ $0.01)
 	@RESTART="$(RESTART)" DECISION="$${DECISION:-approve}" COMMENT="$(COMMENT)" $(SCRIPTS)/hitl-smoke.sh
 
+##@ Evaluation (step 10): datasets in the repo + Langfuse, the orchestrator as the harness, code + judge evaluators
+
+eval-install: ## uv sync the experiments project (langfuse, pyyaml, google-genai, the orchestrator as an editable dependency)
+	@cd experiments && uv sync
+
+eval-datasets: ## Push experiments/datasets/*.yaml into Langfuse datasets asdlc/<family> (create-or-update by item id)
+	@cd experiments && set -a && . ../.env && set +a && LANGFUSE_BASE_URL="$${LANGFUSE_BASE_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300}" uv run python -m eval.datasets_sync
+
+eval-run: ## Run FAMILY=all|pdm|architect|techlead|coder|testing|e2e through the cluster (RUN=<name>, LIMIT=<n>, TAG=regression, JUDGE=vertex|fake|none); report in experiments/runs/
+	@cd experiments && set -a && . ../.env && set +a && \
+	   ORCH_URL="http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084" \
+	   LANGFUSE_BASE_URL="$${LANGFUSE_BASE_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300}" \
+	   KUBE_CONTEXT=$(KUBE_CONTEXT) NS=$(NS) PYTHONUNBUFFERED=1 \
+	   uv run python -m eval.run --target cluster --family "$${FAMILY:-all}" $${RUN:+--run "$$RUN"} $${LIMIT:+--limit "$$LIMIT"} $${TAG:+--tag "$$TAG"} $${JUDGE:+--judge "$$JUDGE"}
+
+eval-demo: ## The whole harness for free: demo backend + every family + the fake judge → experiments/runs/<run>.json
+	@FAMILY="$(FAMILY)" LIMIT="$(LIMIT)" RUN="$(RUN)" $(SCRIPTS)/eval-demo.sh
+
+eval-report: ## Print the report of RUN=<name> (default: the latest), re-checked against the current thresholds; exit 1 below them
+	@cd experiments && uv run python -m eval.report $(RUN)
+
+eval-test: ## Unit tests of the harness (evaluators, datasets, report) + the runner on the in-process demo backend
+	@cd experiments && uv run pytest -q
+
+eval-up: eval-install eval-test eval-demo ## Everything free for step 10, in order (the paid runs are `make eval-run`)
+
 ##@ Lifecycle
 
 up: check-tools vm-create k3s-install kubeconfig kagent-cli kagent-install apply smoke-test ## Everything: VM → k3s+Cilium → kubeconfig → kagent → agent → smoke test
@@ -427,4 +453,4 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         orch-test-db orch-db-shell testing-apply loop-demo orch-up dbgate-deploy dbgate-url dbgate-logs \
         vertex-setup vertex-secret vertex-probe agents-apply feature pending approve changes retry cancel feature-demo \
         board-install board-demo board-dev board-dev-cluster board-typecheck board-e2e board-build board-load board-lint board-deploy board-redeploy board-url board-logs board-uninstall board-smoke board-up \
-        hitl-apply hitl-smoke
+        hitl-apply hitl-smoke eval-install eval-datasets eval-run eval-demo eval-report eval-test eval-up

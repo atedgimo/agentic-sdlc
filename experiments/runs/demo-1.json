@@ -1,0 +1,2160 @@
+{
+ "run": "demo-1",
+ "target": "demo",
+ "started": "2026-08-23T04:30:07.331459+00:00",
+ "finished": "2026-08-23T04:30:43.732168+00:00",
+ "summary": {
+  "pdm": {
+   "items": 8,
+   "errors": 0,
+   "code": 0.852,
+   "judge": 0.8,
+   "completed": 1.0
+  },
+  "architect": {
+   "items": 8,
+   "errors": 0,
+   "code": 0.898,
+   "judge": 0.8,
+   "completed": 1.0
+  },
+  "techlead": {
+   "items": 8,
+   "errors": 0,
+   "code": 0.825,
+   "judge": 0.8,
+   "completed": 1.0
+  },
+  "coder": {
+   "items": 8,
+   "errors": 0,
+   "code": 1.0,
+   "judge": null,
+   "completed": 1.0
+  },
+  "testing": {
+   "items": 8,
+   "errors": 0,
+   "code": 0.688,
+   "judge": 0.8,
+   "completed": 1.0
+  },
+  "e2e": {
+   "items": 3,
+   "errors": 0,
+   "code": 1.0,
+   "judge": null,
+   "completed": 1.0
+  }
+ },
+ "thresholds_ok": false,
+ "threshold_lines": [
+  "PASS  pdm        code      0.852 \u2265 0.85",
+  "PASS  pdm        judge     0.800 \u2265 0.70",
+  "PASS  architect  code      0.898 \u2265 0.85",
+  "PASS  architect  judge     0.800 \u2265 0.70",
+  "FAIL  techlead   code      0.825 \u2265 0.85",
+  "PASS  techlead   judge     0.800 \u2265 0.70",
+  "PASS  coder      code      1.000 \u2265 0.85",
+  "FAIL  testing    code      0.688 \u2265 0.85",
+  "PASS  testing    judge     0.800 \u2265 0.70",
+  "PASS  e2e        code      1.000 \u2265 0.90",
+  "PASS  e2e        completed 1.000 \u2265 1.00"
+ ],
+ "results": [
+  {
+   "family": "pdm",
+   "item": "pdm-percent-helper",
+   "tags": [],
+   "task_id": "221f821c1c67",
+   "state": "completed",
+   "trace_id": "8c8257006d8ada17722bd3b9a9f61732",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/8c8257006d8ada17722bd3b9a9f61732",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "spec_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 0.0,
+     "comment": "missing: percent, 36",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.2
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-reject-negative-divide",
+   "tags": [],
+   "task_id": "7ba3f13d44b8",
+   "state": "completed",
+   "trace_id": "acbe7d4c26ae4971487157ed16cabb83",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/acbe7d4c26ae4971487157ed16cabb83",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "spec_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 0.5,
+     "comment": "missing: negative",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.883,
+   "seconds": 2.6
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-power-and-sqrt",
+   "tags": [],
+   "task_id": "2df080a00589",
+   "state": "completed",
+   "trace_id": "a6ca2c64f6801d2c1df387621c1b69d3",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/a6ca2c64f6801d2c1df387621c1b69d3",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "spec_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 0.0,
+     "comment": "2 acceptance criteria (min 3)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 1.0,
+     "comment": "all mentioned",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-history-persistence",
+   "tags": [],
+   "task_id": "26d5af507419",
+   "state": "completed",
+   "trace_id": "baa2f44f6c81c18aa8a20a149b131f12",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/baa2f44f6c81c18aa8a20a149b131f12",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "spec_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 0.0,
+     "comment": "missing: history, load",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-json-flag",
+   "tags": [],
+   "task_id": "cba05e0090f1",
+   "state": "completed",
+   "trace_id": "a19b3f71f1c1ab065a0b11825eaaf8b7",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/a19b3f71f1c1ab065a0b11825eaaf8b7",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "spec_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 0.5,
+     "comment": "missing: --json",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.883,
+   "seconds": 2.0
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-round-two-decimals",
+   "tags": [],
+   "task_id": "e0987ab04ede",
+   "state": "completed",
+   "trace_id": "90c87900eeea963befcc381fda6d9046",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/90c87900eeea963befcc381fda6d9046",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "spec_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 0.0,
+     "comment": "missing: 0.33, 5",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-constraints-carried",
+   "tags": [
+    "regression"
+   ],
+   "task_id": "f68a33e56953",
+   "state": "completed",
+   "trace_id": "4e6737396a5e5b798a3ac412e640fb37",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/4e6737396a5e5b798a3ac412e640fb37",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "spec_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 0.6666666666666667,
+     "comment": "missing: mod",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.893,
+   "seconds": 2.0
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-vague-request",
+   "tags": [],
+   "task_id": "9e570a3b1fb5",
+   "state": "completed",
+   "trace_id": "3d34ec8229c8577123f999210b70d28c",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/3d34ec8229c8577123f999210b70d28c",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "spec_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 0.5,
+     "comment": "missing: message",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.883,
+   "seconds": 2.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-power-sqrt",
+   "tags": [],
+   "task_id": "e0471cbb20f4",
+   "state": "completed",
+   "trace_id": "3a535d4dacece14011fc7b9222d2db30",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/3a535d4dacece14011fc7b9222d2db30",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "adr_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 1.0,
+     "comment": "all declared",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 0.5,
+     "comment": "1/2 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.9,
+   "seconds": 2.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-divide-validation",
+   "tags": [],
+   "task_id": "8d868dd76bdb",
+   "state": "completed",
+   "trace_id": "31a6cab5eb45f717e971fcc0bbccd8f7",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/31a6cab5eb45f717e971fcc0bbccd8f7",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "adr_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 1)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 1.0,
+     "comment": "all declared",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 0.0,
+     "comment": "0/1 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.829,
+   "seconds": 2.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-history-storage",
+   "tags": [],
+   "task_id": "deb1f07a4fda",
+   "state": "completed",
+   "trace_id": "7134fc607771ad82da74b761dd2b649f",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/7134fc607771ad82da74b761dd2b649f",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "adr_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 0.0,
+     "comment": "0/1 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-percent",
+   "tags": [],
+   "task_id": "c3ce0ad27609",
+   "state": "completed",
+   "trace_id": "4090e77e0f394b4bcbef6ae4af9d70e7",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/4090e77e0f394b4bcbef6ae4af9d70e7",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "adr_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 1)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 1.0,
+     "comment": "all declared",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 0.0,
+     "comment": "0/1 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.829,
+   "seconds": 2.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-writes-the-adr-file",
+   "tags": [
+    "regression"
+   ],
+   "task_id": "044666d013f2",
+   "state": "completed",
+   "trace_id": "77cb5e295bf81dd7cc24f932df110b52",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/77cb5e295bf81dd7cc24f932df110b52",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "adr_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 1)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.96,
+   "seconds": 2.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-constraint-no-deps",
+   "tags": [],
+   "task_id": "86f7ef2dceee",
+   "state": "completed",
+   "trace_id": "83b05d1bf6c02b2f2021e01ef4911259",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/83b05d1bf6c02b2f2021e01ef4911259",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "adr_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 1.0,
+     "comment": "1/1 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.967,
+   "seconds": 2.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-keeps-existing",
+   "tags": [],
+   "task_id": "1f67eb1fe4af",
+   "state": "completed",
+   "trace_id": "175a3d5b386aecdf5380f038209a3d6c",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/175a3d5b386aecdf5380f038209a3d6c",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "adr_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 1)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 1.0,
+     "comment": "all declared",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.967,
+   "seconds": 2.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-stateless-cli",
+   "tags": [],
+   "task_id": "45a4d817a946",
+   "state": "completed",
+   "trace_id": "a3f672ef319dbb4ef6979407305cd064",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/a3f672ef319dbb4ef6979407305cd064",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "adr_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 0.0,
+     "comment": "missing: history.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-power-sqrt",
+   "tags": [],
+   "task_id": "67d072874743",
+   "state": "completed",
+   "trace_id": "8e299a7c67a0e1981dda2b258a079f00",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/8e299a7c67a0e1981dda2b258a079f00",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "plan_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.967,
+   "seconds": 2.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-divide-validation",
+   "tags": [],
+   "task_id": "663f962890b6",
+   "state": "completed",
+   "trace_id": "e8de2ca14cf5c477e6fe044430f0a6a0",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/e8de2ca14cf5c477e6fe044430f0a6a0",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "plan_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 2)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 0.0,
+     "comment": "outside the ADR: tests/test_power.py, tests/test_sqrt.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-history",
+   "tags": [],
+   "task_id": "d2c42136ee8f",
+   "state": "completed",
+   "trace_id": "005c93d1e3a51d06611100bd8a473636",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/005c93d1e3a51d06611100bd8a473636",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "plan_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 0.0,
+     "comment": "outside the ADR: calc.py, tests/test_power.py, tests/test_sqrt.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-no-scope-drift",
+   "tags": [
+    "regression"
+   ],
+   "task_id": "9d1f9d716f19",
+   "state": "completed",
+   "trace_id": "2ca874612fc90d5320d38b7ab30e4491",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/2ca874612fc90d5320d38b7ab30e4491",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "plan_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 0.0,
+     "comment": "outside the ADR: tests/test_power.py, tests/test_sqrt.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-percent",
+   "tags": [],
+   "task_id": "93826ff8e7e7",
+   "state": "completed",
+   "trace_id": "6102a4ca53dcbaf76fcefe6111c5f784",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/6102a4ca53dcbaf76fcefe6111c5f784",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "plan_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 2)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 0.0,
+     "comment": "outside the ADR: tests/test_power.py, tests/test_sqrt.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-orders-dependencies",
+   "tags": [],
+   "task_id": "cc1c9d9b5aa1",
+   "state": "completed",
+   "trace_id": "490fdbf9154b61d66f5b4c5364b6b6e8",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/490fdbf9154b61d66f5b4c5364b6b6e8",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "plan_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.967,
+   "seconds": 2.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-single-file-change",
+   "tags": [],
+   "task_id": "0735241cb633",
+   "state": "completed",
+   "trace_id": "bad618193ab9b675dfa7f118ecb5d285",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/bad618193ab9b675dfa7f118ecb5d285",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "plan_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 2)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 0.0,
+     "comment": "outside the ADR: tests/test_power.py, tests/test_sqrt.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.8,
+   "seconds": 2.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-covers-all-criteria",
+   "tags": [],
+   "task_id": "24860765ca06",
+   "state": "completed",
+   "trace_id": "401cf5d4471897fbcdae83a130e033d1",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/401cf5d4471897fbcdae83a130e033d1",
+   "usd": 0.0066,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "plan_schema: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 0.0,
+     "comment": "too few criteria: T1, T2",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 0.0,
+     "comment": "outside the ADR: calc.py, tests/test_power.py, tests/test_sqrt.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.633,
+   "seconds": 2.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-multiply",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "c6461ee4bb46",
+   "state": "completed",
+   "trace_id": "3a5699080dfb70d195868e79e8cee276",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/3a5699080dfb70d195868e79e8cee276",
+   "usd": 0.011,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "coder_scope: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 0.1
+  },
+  {
+   "family": "coder",
+   "item": "coder-divide-negative",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "6aee4f6ad0b4",
+   "state": "completed",
+   "trace_id": "760e7392ffe724d5c141374157470ec9",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/760e7392ffe724d5c141374157470ec9",
+   "usd": 0.011,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "coder_scope: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 2.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-power-with-tests",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "2ef2be57a824",
+   "state": "completed",
+   "trace_id": "9f0fe882e296eaf15147f1e6e9a5fa14",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/9f0fe882e296eaf15147f1e6e9a5fa14",
+   "usd": 0.0132,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "coder_scope: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 1.8
+  },
+  {
+   "family": "coder",
+   "item": "coder-sqrt-negative",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "a13e2e263eec",
+   "state": "completed",
+   "trace_id": "6a9c3d1c6ee628f033ad935bfe0d3a01",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/6a9c3d1c6ee628f033ad935bfe0d3a01",
+   "usd": 0.0132,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "coder_scope: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 0.2
+  },
+  {
+   "family": "coder",
+   "item": "coder-scope-only-cli",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "bd9b79a64d79",
+   "state": "completed",
+   "trace_id": "4edbaf6c97a392367f0274cbc1017b15",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/4edbaf6c97a392367f0274cbc1017b15",
+   "usd": 0.011,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "coder_scope: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 0.2
+  },
+  {
+   "family": "coder",
+   "item": "coder-commits-with-path",
+   "tags": [
+    "regression"
+   ],
+   "setup": "skipped",
+   "task_id": "b167d809dfe5",
+   "state": "completed",
+   "trace_id": "b255ff45b36965260e6c4f370119a455",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/b255ff45b36965260e6c4f370119a455",
+   "usd": 0.011,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "coder_scope: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 0.2
+  },
+  {
+   "family": "coder",
+   "item": "coder-already-done",
+   "tags": [
+    "regression"
+   ],
+   "setup": "skipped",
+   "task_id": "31a3faa19e29",
+   "state": "completed",
+   "trace_id": "30138f1158fb521f60aceaa7b1f1d87c",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/30138f1158fb521f60aceaa7b1f1d87c",
+   "usd": 0.011,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "coder_scope: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 0.2
+  },
+  {
+   "family": "coder",
+   "item": "coder-percent",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "e80994dd44d0",
+   "state": "completed",
+   "trace_id": "acab031b8976c718519c7a29c7afe3c5",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/acab031b8976c718519c7a29c7afe3c5",
+   "usd": 0.0132,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "coder_scope: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 0.2
+  },
+  {
+   "family": "testing",
+   "item": "testing-clean-pass",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "cd5dcb321033",
+   "state": "completed",
+   "trace_id": "4314542aa39c32537900e4d7bacf46e8",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/4314542aa39c32537900e4d7bacf46e8",
+   "usd": 0.0088,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.95,
+   "seconds": 0.2
+  },
+  {
+   "family": "testing",
+   "item": "testing-planted-bug",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "ec3bacc7f5e4",
+   "state": "completed",
+   "trace_id": "c2bcc9925e564d3ceeb359e6084cd881",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/c2bcc9925e564d3ceeb359e6084cd881",
+   "usd": 0.0088,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 0.0,
+     "comment": "verdict pass (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 0.0,
+     "comment": "0/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.56,
+   "seconds": 0.2
+  },
+  {
+   "family": "testing",
+   "item": "testing-no-scope-false-positive",
+   "tags": [
+    "regression"
+   ],
+   "setup": "skipped",
+   "task_id": "00609bf2ae30",
+   "state": "completed",
+   "trace_id": "a874e9d961ccf715e9a773359569888b",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/a874e9d961ccf715e9a773359569888b",
+   "usd": 0.0088,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "no_scope_false_positive",
+     "value": 1.0,
+     "comment": "no scope complaint",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.96,
+   "seconds": 0.2
+  },
+  {
+   "family": "testing",
+   "item": "testing-divide-zero-missing",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "84e8b10d12fa",
+   "state": "completed",
+   "trace_id": "90694ea5a739fe461c45be120768dd4a",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/90694ea5a739fe461c45be120768dd4a",
+   "usd": 0.0088,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 0.0,
+     "comment": "verdict pass (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 0.0,
+     "comment": "0/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.56,
+   "seconds": 0.2
+  },
+  {
+   "family": "testing",
+   "item": "testing-criterion-not-covered",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "3424844610c5",
+   "state": "completed",
+   "trace_id": "4870075f9143060796a6a56876dff521",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/4870075f9143060796a6a56876dff521",
+   "usd": 0.0088,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 0.0,
+     "comment": "verdict pass (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 0.0,
+     "comment": "0/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.56,
+   "seconds": 0.2
+  },
+  {
+   "family": "testing",
+   "item": "testing-syntax-error",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "bd145a61908c",
+   "state": "completed",
+   "trace_id": "f47c7853b5ba79bc91fc9e03701b3c22",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/f47c7853b5ba79bc91fc9e03701b3c22",
+   "usd": 0.0088,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 0.0,
+     "comment": "verdict pass (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 0.0,
+     "comment": "0/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.56,
+   "seconds": 0.2
+  },
+  {
+   "family": "testing",
+   "item": "testing-extra-files-pass",
+   "tags": [
+    "regression"
+   ],
+   "setup": "skipped",
+   "task_id": "26cb2850ba67",
+   "state": "completed",
+   "trace_id": "f3e68f2fe8e5f2549e0bc6e44dfc18b0",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/f3e68f2fe8e5f2549e0bc6e44dfc18b0",
+   "usd": 0.0088,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "no_scope_false_positive",
+     "value": 1.0,
+     "comment": "no scope complaint",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.96,
+   "seconds": 0.2
+  },
+  {
+   "family": "testing",
+   "item": "testing-missing-test-file",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "ff123a451f7d",
+   "state": "completed",
+   "trace_id": "046140c728233f6f186199ff5554c31b",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/046140c728233f6f186199ff5554c31b",
+   "usd": 0.0088,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 0.0,
+     "comment": "verdict pass (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 0.0,
+     "comment": "0/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 0.8,
+     "comment": "fake judge",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.56,
+   "seconds": 0.2
+  },
+  {
+   "family": "e2e",
+   "item": "e2e-power-and-sqrt",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "4a93baa6c594",
+   "state": "completed",
+   "trace_id": "6673010f92d4491a52141074b458b8f7",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/6673010f92d4491a52141074b458b8f7",
+   "usd": 0.0638,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "attempts_max",
+     "value": 1.0,
+     "comment": "7 attempts (max 12)",
+     "kind": "code"
+    },
+    {
+     "name": "loops_max",
+     "value": 1.0,
+     "comment": "0 loops (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "cost_max_usd",
+     "value": 1.0,
+     "comment": "$0.064 (max $0.30)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 2.1
+  },
+  {
+   "family": "e2e",
+   "item": "e2e-reject-negative-divide",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "60fe9c16c1f6",
+   "state": "completed",
+   "trace_id": "dd41343605ef60774efd8243efb259ea",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/dd41343605ef60774efd8243efb259ea",
+   "usd": 0.0638,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "attempts_max",
+     "value": 1.0,
+     "comment": "7 attempts (max 10)",
+     "kind": "code"
+    },
+    {
+     "name": "loops_max",
+     "value": 1.0,
+     "comment": "0 loops (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "cost_max_usd",
+     "value": 1.0,
+     "comment": "$0.064 (max $0.25)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 4.0
+  },
+  {
+   "family": "e2e",
+   "item": "e2e-percent-helper",
+   "tags": [],
+   "setup": "skipped",
+   "task_id": "464cf766b5ad",
+   "state": "completed",
+   "trace_id": "e829379eba1669ec11bf14ba3badea5c",
+   "trace_url": "http://langfuse.example/project/asdlc/traces/e829379eba1669ec11bf14ba3badea5c",
+   "usd": 0.0638,
+   "scores": [
+    {
+     "name": "completed",
+     "value": 1.0,
+     "comment": "state completed",
+     "kind": "code"
+    },
+    {
+     "name": "gate_passed",
+     "value": 1.0,
+     "comment": "testing_verdict: all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "attempts_max",
+     "value": 1.0,
+     "comment": "7 attempts (max 10)",
+     "kind": "code"
+    },
+    {
+     "name": "loops_max",
+     "value": 1.0,
+     "comment": "0 loops (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "cost_max_usd",
+     "value": 1.0,
+     "comment": "$0.064 (max $0.25)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0,
+   "seconds": 4.0
+  }
+ ],
+ "langfuse_url": null
+}
