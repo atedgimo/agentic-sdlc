@@ -16,8 +16,10 @@ on:
         default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}   # never cancel a deploy of main half-way
+  # a newer push to the same branch supersedes the older push's run; a manual dispatch (possibly deploying) and a PR
+  # run are their own groups, and nothing on main is ever cancelled half-way
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name == 'push' }}
 
 env:
   PYTHON_VERSION: "3.12"

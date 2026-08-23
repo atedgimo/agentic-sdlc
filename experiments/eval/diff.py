@@ -3,8 +3,9 @@
     uv run python -m eval.diff baseline-1 step11-clones-2      # markdown on stdout; exit 1 when B regressed vs. A
     uv run python -m eval.diff step11-clones-2                  # A = the baseline named in thresholds.yaml
 
-A *regression* is an item whose mean score dropped by REGRESSION_DROP or more, an item that errored in B but not in A, or an
-item whose cost rose by more than COST_UP (relative) — each reported with its reason. The threshold check (`eval.report`)
+A *regression* is an item whose mean score dropped by REGRESSION_DROP or more, a deterministic check that flipped from 1 to 0
+(the mean can hide it when the judge score rose), an item that errored in B but not in A, or an item whose cost rose by more
+than COST_UP (relative) — each reported with its reason. The threshold check (`eval.report`)
 decides pass/fail for the gate; the diff is what a reviewer reads to see *which* item moved and why. Items present in only
 one run are listed as new / dropped and never count as regressions.
 """
@@ -73,6 +74,10 @@ def diff(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
         if row["delta"] is not None and row["delta"] <= -REGRESSION_DROP:
             worse = [s["name"] for s in rb.get("scores") or [] if s["value"] < next((t["value"] for t in ra.get("scores") or [] if t["name"] == s["name"]), 1.0)]
             reasons.append(f"score {row['score_a']:.2f} → {row['score_b']:.2f}" + (f" ({', '.join(worse[:4])})" if worse else ""))
+        before = {s["name"]: s["value"] for s in ra.get("scores") or [] if s.get("kind") == "code"}
+        flipped = [s["name"] for s in rb.get("scores") or [] if s.get("kind") == "code" and s["value"] == 0 and before.get(s["name"]) == 1]
+        if flipped:
+            reasons.append("check flipped 1 → 0: " + ", ".join(flipped))
         ua, ub = ra.get("usd"), rb.get("usd")
         if ua is not None and ub is not None and ua >= COST_FLOOR and ub > ua * (1 + COST_UP):
             reasons.append(f"cost ${ua:.3f} → ${ub:.3f} (+{(ub / ua - 1) * 100:.0f} %)")
@@ -121,7 +126,7 @@ def markdown(d: dict[str, Any]) -> str:
             per_family[key.split("/", 1)[0]] = per_family.get(key.split("/", 1)[0], 0) + 1
         out += ["", f"Not in B: {len(d['dropped'])} item(s) of A (" + ", ".join(f"{k} {v}" for k, v in sorted(per_family.items())) + ")"
                 + (" — a partial run; the families above are the ones B covers" if len(d["families"]) < len(per_family) + len(d["families"]) else "")]
-    out += ["", f"<sub>regression = score −{REGRESSION_DROP:.2f} or more, a new error, or cost +{COST_UP * 100:.0f} % on items ≥ ${COST_FLOOR:.2f}; "
+    out += ["", f"<sub>regression = score −{REGRESSION_DROP:.2f} or more, a check flipped 1 → 0, a new error, or cost +{COST_UP * 100:.0f} % on items ≥ ${COST_FLOOR:.2f}; "
                 "the threshold check decides the gate, this is what moved.</sub>"]
     return "\n".join(out) + "\n"
 
