@@ -30,6 +30,15 @@ rbac:
   enabled: true
   agentsNamespace: kagent
 
+# Step 11: the git-backed workspace. The orchestrator drives one clone per task through the ToolServer's /workspace API;
+# the target repository and its token live in Secret kagent/asdlc-target-repo (make repo-secret) mounted into the ToolServer,
+# so `targetRepo` may stay empty (the ToolServer's default) — set it to override per deployment. apiUrl "" disables the
+# feature (agents share /workspace/<project> as before step 11, nothing is pushed).
+workspace:
+  apiUrl: http://toolserver.kagent.svc.cluster.local:3000
+  targetRepo: ""
+  baseBranch: main
+
 coderModel: gemini-2.5-flash      # label on Langfuse generations — must match the agents' real model and Langfuse's price table
 otelServiceName: orchestrator
 logLevel: info

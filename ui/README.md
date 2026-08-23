@@ -10,9 +10,9 @@ same decision endpoint; nothing polls the task list.
 |---|---|---|
 | `/` | **Fleet** (1a) | stat band (`/api/stats`), one row per strip with a pill per pipeline step (`⟲ n/max` while looping, `step · hold`, `step ✗ n/max`), per-strip cost (`/api/cost/strips`), the Clearance rail (one card per waiting or escalated strip, Approve / Request changes / Reject / Open triage) and the status stream |
 | `/file` | **File a request** (1b) | the `FeatureRequest` form with chip groups, a `feature` / `code` switch, "What will run" built from `/api/config` pipelines, a comparable-cost card from `/api/cost/summary` + `/api/stats` |
-| `/clearance/:id` | **Approval gate** (1c) | artifact tabs (spec · adr · plan · evidence) from the task record, plan tasks flagged when their files are outside the ADR's `files_touched`, the gate's structured checks, the decision history, a note (required for changes), "Approve — <what happens next>" / "Request changes — re-run <step>" / "Reject task"; a paused tool call shows the step-8 tool ask in the same pane |
+| `/clearance/:id` | **Approval gate** (1c) | artifact tabs (spec · adr · plan · evidence) from the task record, plan tasks flagged when their files are outside the ADR's `files_touched`, the gate's structured checks, the decision history, a note (required for changes), "Approve — <what happens next>" / "Request changes — re-run <step>" / "Reject task"; a paused tool call shows the step-8 tool ask in the same pane; the top bar links the strip's branch and draft PR (step 11) |
 | `/triage/:id` | **Failure triage** (1d) | the attempts of the exhausted loop side by side, the pattern sentence, the pytest output and `feedback_for_coder`, the escalation note, what changed each attempt (diffstat), "Where to send it back to" radios (Coder · Tech lead · Architect · PDM, built from the pipeline), "Retry from <agent> with this note" (`retry` + `from_step`), "Reset the loop counter only", "Reject task" |
-| `/agents` | **Agents & tools** (1e) | the five Agent CRDs read from the cluster (model, tools, `requireApproval`, readiness), calls per tool today from Langfuse, the permission-model paragraph, stat cards; "cluster view unavailable" outside the cluster |
+| `/agents` | **Agents & tools** (1e) | the five Agent CRDs read from the cluster (model, tools, `requireApproval`, readiness), calls per tool today from Langfuse, the permission-model paragraph, stat cards (rolled-back attempts since step 11), and the **project memory** panel — the notes every prompt carries, add / retire (`/api/memory`); "cluster view unavailable" outside the cluster |
 | `/cost` | **Cost & tokens** (1f) | Today / 7 days / 30 days, KPIs, by agent first pass vs retries, most expensive strips, daily bars, by model — all from `/api/cost/summary`, which reads Langfuse's metrics on **one** instrumentation layer |
 | `/audit` | **Audit** (1g) | the persisted event log (`/api/audit`): decisions, gates, escalations, tool calls; search, filter chips, rows you caused highlighted, Load earlier, Export JSON |
 | `/strips/:id?` | **Strips** | the step-7 single-strip board (bays, holding pattern, attempts table, rail) inside the shell |
@@ -62,4 +62,5 @@ closes every stream after N events → reconnect), `DEMO_COST` / `DEMO_CLUSTER` 
   all off under `prefers-reduced-motion`. Focus is a 2 px accent ring at 2 px offset.
 - Desktop only (≥ 1240 px), as in the handoff.
 
-Not on these screens yet: refused writes (the ToolServer refuses nothing before step 11) and the worktree/branch column.
+Step 11 added `GitLinks` (branch ↗ / PR #n ↗ on Clearance, Triage and Strips), `asdlc/<id> · PR #n` in the fleet row and the
+strip header, and the Agents page's memory panel; the demo backend's `FakeWorkspace` makes the links render without GitHub.

@@ -1,23 +1,13 @@
 """git_commit — stage everything in a workspace repo and commit."""
 
-import os
-
 from mcp.types import ToolAnnotations
 
 from core.errors import ToolError
+from core.repo import git_env as _git_env
 from core.server import mcp
 from core.workspace import WorkspaceError, rel, run_cmd, safe_path
 
 GIT_TIMEOUT_SECONDS = 30
-
-
-def _git_env() -> dict[str, str]:
-    name = os.environ.get("GIT_AUTHOR_NAME", "asdlc-coder")
-    email = os.environ.get("GIT_AUTHOR_EMAIL", "coder@asdlc.local")
-    return {
-        "GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
-        "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email,
-    }
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Git commit", destructiveHint=False))
@@ -26,7 +16,7 @@ def git_commit(message: str, path: str = ".") -> dict:
 
     Args:
         message: Commit message (one line is fine).
-        path: Repository directory relative to the workspace root, e.g. "sample-project".
+        path: Repository directory relative to the workspace root, e.g. "tasks/<task-id>" (or "sample-project").
 
     Returns:
         {"commit": short sha or null, "files": [changed files], "message": status text}

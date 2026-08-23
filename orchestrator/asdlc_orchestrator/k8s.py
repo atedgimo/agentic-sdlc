@@ -112,7 +112,7 @@ def demo_cluster_view(agents: list[str]) -> dict[str, Any]:
     """What the cluster view looks like on the real cluster (for the demo backend and the browser tests)."""
     tools_by_agent = {
         "coder": ["list_files", "read_file", "write_file", "run_pytest", "git_commit"],
-        "testing": ["list_files", "read_file", "run_pytest"],
+        "testing": ["list_files", "read_file", "run_pytest", "git_diff", "git_log"],
     }
     default_tools = ["list_files", "read_file", "write_file"]
     return {

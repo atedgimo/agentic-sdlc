@@ -17,15 +17,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
+from datetime import timedelta
 from typing import Any, Awaitable, Callable, Protocol
 
-from . import gates, hitl, policy, prompts, tracing
+from . import gates, hitl, memory as memmod, policy, prompts, tracing
 from .events import EventHub
 from .a2a import A2AClient, final_text, history_to_events, summarize
+from .memory import ProjectNote
 from .models import Attempt, Decision, Event, GateResult, Pending, Task, TaskSpec, TaskState, ToolDecision, ToolRequest, utcnow
 from .registry import Pipeline, PipelineStep
 from .store import TaskRepository
+from .workspace import NullWorkspace, WorkspaceError, clone_relative
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +91,7 @@ class Orchestrator:
         retry_backoff: float = 30.0,
         sleep: Sleeper = asyncio.sleep,
         live_status: bool = True,
+        workspace: Any | None = None,
     ) -> None:
         self.repo = repo
         self.pipeline = pipeline
@@ -98,6 +103,10 @@ class Orchestrator:
         self.hub = EventHub()
         self.live_status = live_status
         self._last_status: dict[str, str] = {}
+        # step 11: the git-backed workspace (per-task clones) — NullWorkspace keeps the shared-directory behaviour
+        self.workspace = workspace if workspace is not None else NullWorkspace()
+        self.target_repo = os.environ.get("TARGET_REPO") or None
+        self.target_base = os.environ.get("TARGET_BASE") or None
 
     # ---- commands -------------------------------------------------------------
     async def create(self, spec: TaskSpec) -> Task:
@@ -117,12 +126,22 @@ class Orchestrator:
                 task.artifacts.plan = {"tasks": [{"id": "E1", "title": spec.goal, "description": spec.goal,
                                                   "files_allowed": list(spec.eval.files_allowed), "acceptance_criteria": [], "depends_on": []}]}
                 task.cursor.work_item = 0
+        if self.workspace.enabled:  # step 11: the task's own clone (raises WorkspaceError → the API answers 502, nothing is created)
+            ws = await self.workspace.create(task.id, self.target_repo, self.target_base)
+            task.workspace, task.repo, task.branch = ws.get("dir") or f"tasks/{task.id}", ws.get("repo"), ws.get("branch")
+            task.workspace_head, task.branch_url = ws.get("head"), ws.get("branch_url")
+            files = clone_relative(spec.setup, spec.project)
+            if files:
+                applied = await self.workspace.apply(task.id, files)
+                task.workspace_head = applied.get("head") or task.workspace_head
         await self.repo.save(task)
         src = "eval" if spec.eval else (spec.request.source if spec.request else "api")
         await self._event("filed", task, "you" if src == "ui" else "system",
                           f"{'feature request' if spec.request else 'task'} from the {src} — pipeline {name}"
-                          + (", auto_approve on" if spec.auto_approve else ""),
-                          {"pipeline": name, "source": src, "goal": (spec.goal or "")[:200]})
+                          + (", auto_approve on" if spec.auto_approve else "")
+                          + (f" — clone of {task.repo} on {task.branch}" if task.workspace else "")
+                          + (f", {len(spec.setup)} setup file(s) committed" if task.workspace and spec.setup else ""),
+                          {"pipeline": name, "source": src, "goal": (spec.goal or "")[:200], "branch": task.branch, "repo": task.repo})
         return task
 
     async def run_task(self, task_id: str) -> Task:
@@ -181,6 +200,10 @@ class Orchestrator:
         self._status(task, text)
         await self._event(decision, task, "you", text + (f' — "{comment[:160]}"' if comment else " — no note"),
                           {"step": step_name, "attempt_n": attempt_n, "from_step": from_step})
+        if decision in ("changes", "retry") and comment:  # step 11: a reviewer's note is project memory
+            await self._remember(task, "reviewer", f"{from_step or step_name}: {comment}", from_step or step_name)
+        if task.state is TaskState.completed:
+            await self._complete(task)
         return task
 
     def _rewind(self, task: Task, from_step: str) -> None:
@@ -313,6 +336,7 @@ class Orchestrator:
         if task.cursor.step_index >= len(steps):  # resumed after the final approval
             task.state = TaskState.completed
             await self._save(task)
+            await self._complete(task)
             return task
         step = steps[task.cursor.step_index]
         if step.per_work_item and task.cursor.work_item is None:
@@ -339,7 +363,9 @@ class Orchestrator:
             return task
 
         feedback, task.feedback = task.feedback, None
-        text = prompts.text_for(step, task, feedback)
+        if task.workspace and step.gate != "testing_verdict" and not any(a.step == step.step and a.work_item == task.cursor.work_item for a in task.attempts):
+            task.workspace_base = task.workspace_head  # first attempt of this step (for this item): Testing diffs against this state
+        text = prompts.text_for(step, task, feedback, await self._notes(task))
         attempt = Attempt(n=len(task.attempts) + 1, step=step.step, agent=step.agent, work_item=task.cursor.work_item, input_context=feedback)
         task.attempts.append(attempt)
         await self._save(task)
@@ -386,7 +412,8 @@ class Orchestrator:
     async def _traced_attempt(self, task: Task, step: PipelineStep, attempt: Attempt, url: str, text: str, ctx: dict[str, Any],
                               resume: tuple[bool, str | None, str, str | None] | None = None) -> GateResult | str | None:
         tags = ["orchestrator", "step-6", task.cursor.pipeline, step.agent]
-        metadata: dict[str, Any] = {"task_id": task.id, "project": task.spec.project, "step": step.step, "attempt": attempt.n}
+        metadata: dict[str, Any] = {"task_id": task.id, "project": task.spec.project, "workspace": task.workspace or "",
+                                    "branch": task.branch or "", "step": step.step, "attempt": attempt.n}
         if task.spec.eval is not None:
             ev = task.spec.eval
             tags += ["eval"] + ([f"eval:{ev.run}"] if ev.run else []) + ([f"dataset:{ev.dataset}"] if ev.dataset else [])
@@ -414,7 +441,11 @@ class Orchestrator:
         attempt.finished_at = utcnow()
 
         events: list[tuple[str, str, str, dict[str, Any]]] = []  # (kind, actor, text, data) — persisted after the save
-        if gate is None:  # transport/protocol failure
+        if isinstance(gate, GateResult) and gate.passed:  # step 11: the accepted tree is committed (and pushed) first
+            error = await self._accept(task, step, attempt, events)
+            if error is not None:
+                gate, attempt.state, attempt.error = None, TaskState.failed, error
+        if gate is None:  # transport/protocol failure (or the workspace refused the accepted tree)
             task.state = TaskState.failed
             self._status(task, f"{step.agent} · failed: {(attempt.error or '')[:120]}")
             events.append(("failed", "orchestrator", f"attempt {attempt.n} failed: {(attempt.error or '')[:200]}", {"step": step.step, "attempt_n": attempt.n}))
@@ -424,6 +455,7 @@ class Orchestrator:
                 task.artifacts.set(step.artifact_kind, gate.artifact)
             events.append(("gate", step.agent, f"{gate.name} passed — {sum(1 for c in gate.checks if c.passed)} of {len(gate.checks)} checks",
                            {"gate": gate.name, "passed": True, "step": step.step, "attempt_n": attempt.n}))
+            await self._learn_from_pass(task, step, attempt, gate)
             if step.approval and not task.spec.auto_approve:
                 task.state = TaskState.awaiting_approval
                 task.pending = Pending(step=step.step, attempt_n=attempt.n, artifact_kind=step.artifact_kind)
@@ -438,7 +470,13 @@ class Orchestrator:
         else:  # gate failed → loop back or escalate (the step's own budget, unless the task overrides it)
             limit = task.spec.max_loops if task.spec.max_loops is not None else step.max_loops
             reason0 = (gate.reasons[0] if gate.reasons else "gate failed")[:160]
-            if step.on_fail is not None and task.loops < limit:
+            error = await self._rollback(task, step, attempt, events)  # step 11: the rejected attempt leaves no trace
+            if error is not None:
+                task.state = TaskState.failed
+                attempt.error = error
+                self._status(task, f"{step.agent} · failed: {error[:120]}")
+                events.append(("failed", "orchestrator", f"attempt {attempt.n} failed: {error[:200]}", {"step": step.step, "attempt_n": attempt.n}))
+            elif step.on_fail is not None and task.loops < limit:
                 task.loops += 1
                 task.feedback = gate.feedback or "; ".join(gate.reasons)
                 if task.cursor.pipeline != "adhoc":
@@ -468,6 +506,8 @@ class Orchestrator:
         await self._save(task)
         for kind, actor, text, data in events:
             await self._event(kind, task, actor, text, data)
+        if task.state is TaskState.completed:
+            await self._complete(task)
         if task.state not in ACTIVE:
             tracing.flush()
         log.info("task %s: attempt %d %s/%s → %s (task %s, cursor %s)", task.id, attempt.n, step.step, step.agent,
@@ -477,7 +517,134 @@ class Orchestrator:
     def _gate_ctx(self, task: Task, step: PipelineStep) -> dict[str, Any]:
         item = task.work_item() or {}
         allowed = item.get("files_allowed") or (task.spec.eval.files_allowed if task.spec.eval else []) or []
-        return {"project": task.spec.project, "artifact_path": step.artifact_path, "files_allowed": list(allowed)}
+        return {"project": task.project_dir(), "artifact_path": step.artifact_path, "files_allowed": list(allowed)}
+
+    # ---- step 11: the git-backed workspace ---------------------------------------------------------
+    def _git_backed(self, task: Task) -> bool:
+        return bool(self.workspace.enabled and task.workspace and not task.workspace_removed)
+
+    async def _accept(self, task: Task, step: PipelineStep, attempt: Attempt, events: list[tuple[str, str, str, dict[str, Any]]]) -> str | None:
+        """A passed gate: commit what the agents left in the clone and push it when the task's git mode is remote.
+        Returns an error text when the workspace refused — the attempt then fails (never a silent dirty tree)."""
+        if not self._git_backed(task):
+            return None
+        writes = list((attempt.summary or {}).get("writes") or [])
+        push = task.spec.git == "remote"
+        where = f"{step.step}" + (f" item {task.cursor.work_item + 1}" if task.cursor.work_item is not None else "")
+        message = f"asdlc: {where} accepted (attempt {attempt.n}, gate {step.gate or 'none'}) — {(task.spec.goal or '')[:60]}"
+        try:
+            res = await self.workspace.accept(task.id, message, push=push)
+        except WorkspaceError as exc:
+            return f"workspace accept failed after {step.step}: {exc}"
+        task.workspace_head = res.get("head") or task.workspace_head
+        if res.get("pushed"):
+            task.branch_url = res.get("branch_url") or task.branch_url
+        text = (f"accepted {where} → {'pushed ' + (task.branch or 'the branch') if res.get('pushed') else 'committed in the clone'}"
+                f" @ {(task.workspace_head or '')[:7]}" + (f" — {len(writes)} file(s) by {attempt.agent}" if writes else "")
+                + ("" if res.get("committed", True) else " (nothing new to commit)"))
+        events.append(("workspace", "orchestrator", text, {"op": "accept", "step": step.step, "attempt_n": attempt.n, "head": task.workspace_head,
+                                                           "pushed": bool(res.get("pushed")), "writes": writes[:20]}))
+        return None
+
+    async def _rollback(self, task: Task, step: PipelineStep, attempt: Attempt, events: list[tuple[str, str, str, dict[str, Any]]]) -> str | None:
+        """A failed gate: reset the clone to the last accepted commit so the next attempt starts clean. Nothing to do
+        when the attempt touched nothing (a Testing run); an unreachable workspace fails the attempt."""
+        if not self._git_backed(task):
+            return None
+        summary = attempt.summary or {}
+        writes, commits = list(summary.get("writes") or []), list(summary.get("commits") or [])
+        if not writes and not commits:
+            return None
+        try:
+            res = await self.workspace.reset(task.id, task.workspace_head)
+        except WorkspaceError as exc:
+            return f"workspace reset failed after {step.step}: {exc}"
+        task.rollbacks.append({"attempt_n": attempt.n, "step": step.step, "to": task.workspace_head, "from": res.get("before"),
+                               "writes": writes[:20], "commits": commits[:10], "at": utcnow().isoformat()})
+        text = (f"rolled back attempt {attempt.n} ({step.step}) to {(task.workspace_head or 'HEAD')[:7]} — "
+                f"{len(writes)} file(s) and {len(commits)} commit(s) discarded")
+        events.append(("workspace", "orchestrator", text, {"op": "reset", "step": step.step, "attempt_n": attempt.n, "to": task.workspace_head,
+                                                           "writes": writes[:20], "commits": commits[:10]}))
+        return None
+
+    async def _complete(self, task: Task) -> None:
+        """The task is done: remember what landed, open (or refresh) the branch's draft pull request."""
+        await self._remember(task, "history", memmod.history_note(task.artifacts.spec, task.artifacts.adr, task.spec.goal), "done")
+        if not self._git_backed(task) or task.spec.git != "remote":
+            return
+        title, body = prompts.pr_text(task)
+        try:
+            pr = await self.workspace.pull_request(task.id, title, body, base=self.target_base, draft=True)
+        except WorkspaceError as exc:
+            log.warning("task %s: pull request not opened: %s", task.id, exc)
+            await self._event("pr", task, "orchestrator", f"pull request not opened — the branch {task.branch} is pushed: {str(exc)[:300]}",
+                              {"error": str(exc)[:300], "branch": task.branch, "branch_url": task.branch_url})
+            return
+        task.pr_url, task.pr_number = pr.get("url"), pr.get("number")
+        await self._save(task)
+        verb = "opened" if pr.get("created") else "updated"
+        self._status(task, f"draft pull request #{task.pr_number} {verb} — {task.pr_url}")
+        await self._event("pr", task, "orchestrator", f"draft pull request #{task.pr_number} {verb}: {task.pr_url}",
+                          {"url": task.pr_url, "number": task.pr_number, "branch": task.branch, "created": bool(pr.get("created"))})
+
+    async def gc_workspaces(self, older_than_hours: float = 24.0) -> dict[str, Any]:
+        """Remove the clones of finished tasks (completed / failed / cancelled) untouched for `older_than_hours`."""
+        if not self.workspace.enabled:
+            return {"enabled": False, "removed": [], "errors": []}
+        cutoff = utcnow() - timedelta(hours=older_than_hours)
+        removed: list[str] = []
+        errors: list[str] = []
+        for t in await self.repo.list():
+            if not t.workspace or t.workspace_removed or t.state not in (TaskState.completed, TaskState.failed, TaskState.cancelled):
+                continue
+            if t.updated_at > cutoff:
+                continue
+            try:
+                await self.workspace.remove(t.id)
+            except WorkspaceError as exc:
+                errors.append(f"{t.id}: {exc}")
+                continue
+            t.workspace_removed = True
+            await self._save(t)
+            removed.append(t.id)
+            await self._event("workspace", t, "orchestrator", f"clone removed after {older_than_hours:g} h ({t.state}); the branch {t.branch} stays on {t.repo}",
+                              {"op": "remove", "branch": t.branch})
+        return {"enabled": True, "removed": removed, "errors": errors, "older_than_hours": older_than_hours}
+
+    # ---- step 11: project memory --------------------------------------------------------------------
+    async def _notes(self, task: Task) -> list[ProjectNote]:
+        if not task.spec.memory:
+            return []
+        fn = getattr(self.repo, "list_notes", None)
+        if fn is None:
+            return []
+        try:
+            return await fn(task.spec.project, limit=memmod.INJECT)
+        except Exception as exc:  # memory is a convenience; the run goes on without it
+            log.warning("project notes unavailable: %s", exc)
+            return []
+
+    async def _remember(self, task: Task, kind: str, note: str | None, step: str | None = None) -> None:
+        if not note or not task.spec.memory:
+            return
+        fn = getattr(self.repo, "add_note", None)
+        if fn is None:
+            return
+        try:
+            saved = await fn(ProjectNote(project=task.spec.project, kind=kind, note=memmod.clip(note), source_task=task.id, source_step=step))  # type: ignore[arg-type]
+        except Exception as exc:
+            log.warning("could not save a project note: %s", exc)
+            return
+        if saved.source_task == task.id:  # new (not a duplicate of an older note)
+            await self._event("memory", task, "orchestrator", f"noted [{kind}] {saved.note[:220]}", {"kind": kind, "note_id": saved.id, "step": step})
+
+    async def _learn_from_pass(self, task: Task, step: PipelineStep, attempt: Attempt, gate: GateResult) -> None:
+        """A step that failed its gate and then passed taught something; an accepted ADR is the project's convention."""
+        prev = next((a for a in reversed(task.attempts[:-1]) if a.step == step.step and a.work_item == attempt.work_item), None)
+        if prev is not None and prev.gate is not None and not prev.gate.passed and prev.gate.reasons:
+            await self._remember(task, "pitfall", f"{step.step}: {prev.gate.reasons[0]}", step.step)
+        if step.artifact_kind == "adr" and gate.artifact:
+            await self._remember(task, "convention", memmod.adr_note(gate.artifact), step.step)
 
     def _move_forward(self, task: Task) -> None:
         """Advance the cursor after a passed (and approved) step; handles the per-work-item block."""

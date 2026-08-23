@@ -12,6 +12,7 @@ export function StripDetail({ task, publicUrl, project }: { task: Task | null; p
         <span className="truncate font-sans text-sm font-normal normal-case tracking-normal">{taskTitle(task)}</span>
         <span className="ml-auto font-mono text-[11px] font-normal tracking-normal text-muted-foreground">
           {task.attempts.length} attempts · {task.decisions.length} decisions · loops {task.loops}
+          {task.branch && <span data-testid="strip-git"> · {task.branch} @ {(task.workspace_head ?? "").slice(0, 7) || "—"} · {task.rollbacks?.length ?? 0} rolled back{task.pr_number ? ` · PR #${task.pr_number}` : ""}</span>}
         </span>
       </h2>
       <ScrollArea className="max-h-52 border-t border-rule/40">

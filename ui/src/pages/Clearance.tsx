@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { ArtifactPane } from "@/components/gate/ArtifactPane"
 import { DecisionPane } from "@/components/gate/DecisionPane"
+import { GitLinks } from "@/components/GitLinks"
 import { TraceLink } from "@/components/TraceLink"
 import { Empty, LinkBtn } from "@/components/shell/Primitives"
 import { TopBar } from "@/components/shell/TopBar"
@@ -65,7 +66,7 @@ export function Clearance() {
       <TopBar
         title={<span className="flex items-center gap-[8px]"><span className="font-mono text-[12.5px] text-accent-200">{shortId(task.id)}</span>{taskTitle(task)}</span>}
         crumb={{ to: "/clearance", label: "Clearance" }}
-        right={<><TraceLink url={traceUrlOf(attempt ?? null, task, config?.langfuse_public_url, config?.langfuse_project)} testId="trace-link" /><LinkBtn to={`/strips/${task.id}`} kind="ghost">Strip view</LinkBtn></>}
+        right={<><GitLinks task={task} /><TraceLink url={traceUrlOf(attempt ?? null, task, config?.langfuse_public_url, config?.langfuse_project)} testId="trace-link" /><LinkBtn to={`/strips/${task.id}`} kind="ghost">Strip view</LinkBtn></>}
       >
         <span data-testid="hold-pill" className="rounded-[99px] border border-accent-600 px-[8px] py-[3px] font-mono text-[11px] text-accent-200">{pill}</span>
       </TopBar>

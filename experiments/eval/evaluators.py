@@ -128,6 +128,15 @@ def evaluate(item: Item, task: dict[str, Any], strip_usd: float | None = None) -
         out.append(Score("no_scope_false_positive", 0.0 if flagged else 1.0, "verdict complains about scope" if flagged else "no scope complaint"))
 
     # ---- end to end ---------------------------------------------------------------------------
+    if exp.get("rollback_on_reject"):  # step 11: every gate-rejected attempt that wrote something was rolled back
+        attempts = task.get("attempts") or []
+        rejected = [a for a in attempts if a.get("gate") and not a["gate"].get("passed")
+                    and ((a.get("summary") or {}).get("writes") or (a.get("summary") or {}).get("commits"))]
+        rolled = {rb.get("attempt_n") for rb in task.get("rollbacks") or []}
+        missing = [a["n"] for a in rejected if a["n"] not in rolled]
+        out.append(Score("rollback_on_reject", 1.0 if not missing else 0.0,
+                         (f"{len(rejected)} rejected attempt(s) wrote something, {len(rejected) - len(missing)} rolled back"
+                          + (f"; not rolled back: {missing}" if missing else "")) if rejected else "no rejected attempt wrote anything"))
     if "attempts_max" in exp:
         n = len(task.get("attempts") or [])
         out.append(Score("attempts_max", 1.0 if n <= exp["attempts_max"] else 0.0, f"{n} attempts (max {exp['attempts_max']})"))

@@ -1,4 +1,4 @@
-# End to end — a feature request on a fresh seed, unattended. Evaluators: completed, attempts, loops, Langfuse cost.
+# End to end — a feature request on a fresh clone (setup.files committed on it), unattended, git local. Evaluators: completed, attempts, loops, rollback of rejected attempts, Langfuse cost.
 - id: e2e-power-and-sqrt
   input:
     request:
@@ -27,6 +27,7 @@
     completed: true
     attempts_max: 12
     loops_max: 3
+    rollback_on_reject: true
     cost_max_usd: 0.3
 - id: e2e-reject-negative-divide
   input:
@@ -52,6 +53,7 @@
     completed: true
     attempts_max: 10
     loops_max: 3
+    rollback_on_reject: true
     cost_max_usd: 0.25
 - id: e2e-percent-helper
   input:
@@ -79,4 +81,5 @@
     completed: true
     attempts_max: 10
     loops_max: 3
+    rollback_on_reject: true
     cost_max_usd: 0.25

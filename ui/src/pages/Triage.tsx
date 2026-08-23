@@ -1,6 +1,7 @@
 // Failure triage: the attempts of the exhausted loop side by side, the evidence, and where to send it back to.
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router"
+import { GitLinks } from "@/components/GitLinks"
 import { TraceLink } from "@/components/TraceLink"
 import { Btn, Card, Empty, LinkBtn, Section } from "@/components/shell/Primitives"
 import { TopBar } from "@/components/shell/TopBar"
@@ -111,7 +112,7 @@ export function Triage() {
       <TopBar
         title={<span className="flex items-center gap-[8px]"><span className="font-mono text-[12.5px] text-fail">{shortId(task.id)}</span>{taskTitle(task)}</span>}
         crumb={{ to: "/", label: "Strips" }}
-        right={<><TraceLink url={traceUrlOf(lastVerify ?? null, task, config?.langfuse_public_url, config?.langfuse_project)} testId="trace-link" /><LinkBtn to={`/strips/${task.id}`} kind="ghost">Strip view</LinkBtn></>}
+        right={<><GitLinks task={task} /><TraceLink url={traceUrlOf(lastVerify ?? null, task, config?.langfuse_public_url, config?.langfuse_project)} testId="trace-link" /><LinkBtn to={`/strips/${task.id}`} kind="ghost">Strip view</LinkBtn></>}
       >
         <span data-testid="escalated-pill" className="rounded-[99px] bg-fail-fill px-[8px] py-[3px] font-mono text-[11px] text-fail-on">
           escalated · loop exhausted {loop.n}/{loop.max}

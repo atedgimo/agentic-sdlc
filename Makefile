@@ -431,6 +431,39 @@ eval-test: ## Unit tests of the harness (evaluators, datasets, report) + the run
 
 eval-up: eval-install eval-test eval-demo ## Everything free for step 10, in order (the paid runs are `make eval-run`)
 
+##@ Git-backed workspace (step 11): the agents' own target repo, per-task clones, rollback of rejected attempts, draft PRs, project memory
+
+TARGET_REPO ?= atedgimo/asdlc-sample-calc
+export TARGET_REPO
+
+repo-create: ## Create the private target repository TARGET_REPO on GitHub (gh) and push the sample calculator as main — outward action: needs CONFIRM=yes
+	@CONFIRM="$(CONFIRM)" $(SCRIPTS)/repo-create.sh
+
+repo-secret: ## Secret kagent/asdlc-target-repo (token + repo) from .env GITHUB_TARGET_TOKEN / TARGET_REPO, then restart the ToolServer so it mounts it
+	@$(SCRIPTS)/repo-secret.sh
+	@$(KUBECTL) -n $(NS) rollout restart deploy/toolserver >/dev/null
+	@$(KUBECTL) -n $(NS) rollout status deploy/toolserver --timeout=180s
+
+workspace-health: ## Can the ToolServer reach the target repository with its token? (orchestrator GET /workspace → ToolServer /workspace/health)
+	@curl -s -m 40 "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/workspace" | jq .
+
+workspace-clones: ## List the per-task clones on the PVC (/workspace/tasks/<task-id>) with their branch and last commit
+	@$(KUBECTL) -n $(NS) exec deploy/toolserver -- sh -c 'for d in /workspace/tasks/*/; do [ -d "$$d/.git" ] || continue; printf "%-44s %s\n" "$$d" "$$(git -C "$$d" log --oneline -1 2>/dev/null)"; done; [ -d /workspace/tasks ] || echo "no clones yet"'
+
+workspace-gc: ## Remove the clones of finished tasks (completed / failed / cancelled) untouched for HOURS (default 24); the remote branches stay
+	@curl -s -m 120 -X POST "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/workspace/gc?hours=$${HOURS:-24}" | jq .
+
+memory: ## Print the project notes the prompts carry (PROJECT=sample-project); add one with NOTE='…', retire one with FORGET=<id>
+	@base="http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084"; \
+	 if [ -n "$(NOTE)" ]; then curl -s -m 10 -X POST "$$base/memory" -H 'Content-Type: application/json' -d "$$(jq -nc --arg p "$${PROJECT:-sample-project}" --arg n "$(NOTE)" '{project: $$p, note: $$n}')" | jq -c .; fi; \
+	 if [ -n "$(FORGET)" ]; then curl -s -m 10 -X DELETE "$$base/memory/$(FORGET)" | jq -c .; fi; \
+	 curl -s -m 10 "$$base/memory?project=$${PROJECT:-sample-project}" | jq -r '.notes[] | "\(.id)\t[\(.kind)]\t\(.note)\t(\(.source_task // "you"))"'
+
+git-smoke: ## Live: a code task on its own clone → accepted work pushed to asdlc/<id> → draft PR (REJECT=1: the first attempt is rejected and rolled back first) ≈ $0.02
+	@REJECT="$(REJECT)" GOAL="$(GOAL)" $(SCRIPTS)/git-smoke.sh
+
+git-up: toolserver-test toolserver-redeploy toolserver-deploy repo-secret orch-test orch-redeploy orch-deploy testing-apply hitl-apply board-redeploy git-smoke ## Everything for step 11 after `make repo-create CONFIRM=yes` and the PAT in .env
+
 ##@ Lifecycle
 
 up: check-tools vm-create k3s-install kubeconfig kagent-cli kagent-install apply smoke-test ## Everything: VM → k3s+Cilium → kubeconfig → kagent → agent → smoke test

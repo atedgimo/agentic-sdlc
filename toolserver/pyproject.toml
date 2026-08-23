@@ -40,6 +40,7 @@ dev-dependencies = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]          # the seed project under seed/ has its own tests — not ours
+asyncio_mode = "auto"         # step 11: the workspace API tests are async (httpx over the Starlette app)
 norecursedirs = ["seed", ".venv"]
 
 [tool.black]

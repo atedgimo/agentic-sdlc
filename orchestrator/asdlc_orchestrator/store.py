@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from datetime import datetime
 
+from .memory import MAX_ACTIVE, ProjectNote
 from .models import Event, Task
 
 log = logging.getLogger(__name__)
@@ -35,6 +36,10 @@ class TaskRepository(Protocol):
     async def append_event(self, event: Event) -> Event: ...
     async def list_events(self, since: datetime | None = None, until: datetime | None = None, kinds: list[str] | None = None,
                           q: str | None = None, before: int | None = None, limit: int = 50, task_id: str | None = None) -> list[Event]: ...
+    # step 11: project memory
+    async def add_note(self, note: ProjectNote) -> ProjectNote: ...
+    async def list_notes(self, project: str | None = None, active: bool = True, limit: int = 100) -> list[ProjectNote]: ...
+    async def deactivate_note(self, note_id: int) -> bool: ...
 
 
 def _event_matches(e: Event, since: datetime | None, until: datetime | None, kinds: list[str] | None, q: str | None,
@@ -63,6 +68,8 @@ class MemoryRepository:
         self._tasks: dict[str, Task] = {}
         self._events: list[Event] = []
         self._next_event_id = 1
+        self._notes: list[ProjectNote] = []
+        self._next_note_id = 1
 
     async def init(self) -> None:
         return None
@@ -91,6 +98,31 @@ class MemoryRepository:
         rows.sort(key=lambda e: (e.id or 0), reverse=True)
         return rows[:limit]
 
+    async def add_note(self, note: ProjectNote) -> ProjectNote:
+        """De-duplicated by text within the project; the oldest active notes beyond MAX_ACTIVE are retired."""
+        for n in self._notes:
+            if n.active and n.project == note.project and n.note == note.note:
+                return n
+        note = note.model_copy(update={"id": self._next_note_id})
+        self._next_note_id += 1
+        self._notes.append(note)
+        active = [n for n in self._notes if n.active and n.project == note.project]
+        for old in active[: max(0, len(active) - MAX_ACTIVE)]:
+            old.active = False
+        return note
+
+    async def list_notes(self, project: str | None = None, active: bool = True, limit: int = 100) -> list[ProjectNote]:
+        rows = [n for n in self._notes if (project is None or n.project == project) and (not active or n.active)]
+        rows.sort(key=lambda n: (n.id or 0), reverse=True)
+        return rows[:limit]
+
+    async def deactivate_note(self, note_id: int) -> bool:
+        for n in self._notes:
+            if n.id == note_id and n.active:
+                n.active = False
+                return True
+        return False
+
 
 class JsonFileRepository(MemoryRepository):
     """MemoryRepository + snapshot of every change to a JSON file (write temp → rename)."""
@@ -111,6 +143,17 @@ class JsonFileRepository(MemoryRepository):
         self._snapshot()
         return event
 
+    async def add_note(self, note: ProjectNote) -> ProjectNote:
+        note = await super().add_note(note)
+        self._snapshot()
+        return note
+
+    async def deactivate_note(self, note_id: int) -> bool:
+        ok = await super().deactivate_note(note_id)
+        if ok:
+            self._snapshot()
+        return ok
+
     def _load(self) -> None:
         if not self.path.exists():
             return
@@ -128,11 +171,18 @@ class JsonFileRepository(MemoryRepository):
             except Exception as exc:
                 log.warning("skipping unreadable event in %s: %s", self.path, str(exc)[:200])
         self._next_event_id = max((e.id or 0) for e in self._events) + 1 if self._events else 1
+        for raw in data.get("notes", []):
+            try:
+                self._notes.append(ProjectNote.model_validate(raw))
+            except Exception as exc:
+                log.warning("skipping unreadable note in %s: %s", self.path, str(exc)[:200])
+        self._next_note_id = max((n.id or 0) for n in self._notes) + 1 if self._notes else 1
 
     def _snapshot(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"tasks": [t.model_dump(mode="json") for t in sorted(self._tasks.values(), key=lambda t: t.created_at, reverse=True)],
-                   "events": [e.model_dump(mode="json") for e in self._events[-2000:]]}
+                   "events": [e.model_dump(mode="json") for e in self._events[-2000:]],
+                   "notes": [n.model_dump(mode="json") for n in self._notes]}
         fd, tmp = tempfile.mkstemp(prefix=".tasks-", suffix=".json", dir=self.path.parent)
         try:
             with os.fdopen(fd, "w") as f:
@@ -170,6 +220,17 @@ class PostgresRepository:
     );
     CREATE INDEX IF NOT EXISTS events_at_idx ON events (at DESC);
     CREATE INDEX IF NOT EXISTS events_task_idx ON events (task_id);
+    CREATE TABLE IF NOT EXISTS project_memory (
+        id          bigserial PRIMARY KEY,
+        project     text NOT NULL,
+        kind        text NOT NULL,
+        note        text NOT NULL,
+        source_task text,
+        source_step text,
+        at          timestamptz NOT NULL,
+        active      boolean NOT NULL DEFAULT true
+    );
+    CREATE INDEX IF NOT EXISTS project_memory_project_idx ON project_memory (project, active, id DESC);
     """
 
     def __init__(self, import_from: str | os.PathLike[str] | None = None, connect_retries: int = 20,
@@ -284,3 +345,43 @@ class PostgresRepository:
             rows = await con.fetch(sql, *args)
         return [Event(id=r["id"], at=r["at"], kind=r["kind"], task_id=r["task_id"], actor=r["actor"], text=r["text"],
                       data=json.loads(r["data"]) if isinstance(r["data"], str) else dict(r["data"] or {}), trace_url=r["trace_url"]) for r in rows]
+
+    # ---- step 11: project memory ---------------------------------------------------------------
+    @staticmethod
+    def _note(r: Any) -> ProjectNote:
+        return ProjectNote(id=r["id"], project=r["project"], kind=r["kind"], note=r["note"], source_task=r["source_task"],
+                           source_step=r["source_step"], at=r["at"], active=r["active"])
+
+    async def add_note(self, note: ProjectNote) -> ProjectNote:
+        async with self._pool.acquire() as con:
+            row = await con.fetchrow("SELECT * FROM project_memory WHERE project = $1 AND note = $2 AND active ORDER BY id DESC LIMIT 1",
+                                     note.project, note.note)
+            if row:
+                return self._note(row)
+            row = await con.fetchrow(
+                """INSERT INTO project_memory (project, kind, note, source_task, source_step, at, active)
+                   VALUES ($1, $2, $3, $4, $5, $6, true) RETURNING *""",
+                note.project, note.kind, note.note, note.source_task, note.source_step, note.at)
+            await con.execute(
+                """UPDATE project_memory SET active = false WHERE project = $1 AND active AND id NOT IN
+                   (SELECT id FROM project_memory WHERE project = $1 AND active ORDER BY id DESC LIMIT $2)""",
+                note.project, MAX_ACTIVE)
+        return self._note(row)
+
+    async def list_notes(self, project: str | None = None, active: bool = True, limit: int = 100) -> list[ProjectNote]:
+        where, args = [], []
+        if project is not None:
+            args.append(project)
+            where.append(f"project = ${len(args)}")
+        if active:
+            where.append("active")
+        args.append(limit)
+        sql = "SELECT * FROM project_memory" + (" WHERE " + " AND ".join(where) if where else "") + f" ORDER BY id DESC LIMIT ${len(args)}"
+        async with self._pool.acquire() as con:
+            rows = await con.fetch(sql, *args)
+        return [self._note(r) for r in rows]
+
+    async def deactivate_note(self, note_id: int) -> bool:
+        async with self._pool.acquire() as con:
+            out = await con.execute("UPDATE project_memory SET active = false WHERE id = $1 AND active", note_id)
+        return out.endswith("1")

@@ -60,7 +60,7 @@ export function FleetRows({ tasks, statuses, pipelines, costs }: { tasks: Task[]
             <span className="min-w-0">
               <span className="block truncate text-[13px] font-medium">{taskTitle(t)}</span>
               <span className="mt-[3px] block truncate font-mono text-[11px] text-neutral-500">
-                {t.spec.project} · {t.cursor.pipeline} · {liveDetail(t, statuses[t.id])}
+                <span data-testid="row-git">{t.branch ?? t.spec.project}{t.pr_number ? ` · PR #${t.pr_number}` : ""}</span> · {t.cursor.pipeline} · {liveDetail(t, statuses[t.id])}
               </span>
             </span>
             <span className="flex gap-[5px] overflow-hidden">

@@ -144,6 +144,17 @@ so files from earlier features accumulate (Testing once flagged them as "unautho
 - **Decisions to make**: one branch per task vs. per work item; squash on completion; what the dataset step stores as
   a project state (a git ref); whether Testing gets its own clone (isolation) or fetches into the Coder's; memory on or
   off per pipeline
+- **Decided and built (step 11, 2026-08-23)**: the target repository is `atedgimo/asdlc-sample-calc` (private, created
+  with `gh`, `main` = the sample calculator); one clone and one branch `asdlc/<task-id>` per task on the ToolServer PVC
+  (`/workspace/tasks/<task-id>`); **only gate-accepted work is pushed** — the Coder's `git_commit` stays local, the
+  orchestrator commits and pushes after a passed gate and resets the clone to the last accepted commit after a failed one
+  (the rollback requirement above); a **draft PR** is opened automatically on completion; Testing reads `git_diff` /
+  `git_log`; credentials = a fine-grained PAT in a Secret mounted into the ToolServer, passed to git per command; push is
+  not a HITL point (the commit gate already is). Evaluation items run on fresh clones (`setup` files committed), local-only.
+  **Memory**: kagent's `Memory` CRD only offers the Pinecone provider in 0.9.12, so memory is a local `project_memory`
+  table written deterministically by the orchestrator (reviewer notes, gate pitfalls, accepted ADR decisions, what landed),
+  injected into every prompt as "Project notes", editable on the Agents page, and off for evaluation runs. Not done:
+  per-task pods/emptyDir, squash on completion, a Testing clone of its own (it verifies the Coder's clone at the accepted base).
 
 ## UI v2 — from a Mockup
 After step 8 the user provides a mockup; the board is redesigned against it. The data contract stays (SSE
@@ -172,7 +183,7 @@ links) are the acceptance tests for the new layout.
 8. Real HITL — full async approval gate
 9. UI v2 from a mockup — redesign the board against a mockup the user provides (see "UI v2 — from a Mockup")
 10. Evaluation and dataset — Langfuse datasets + experiments + evaluators (see "Evaluation and Dataset")
-11. Git-backed workspace — Coder and Testing clone the target repo from GitHub and push every change (see "Git-Backed Workspace")
+11. Git-backed workspace — per-task clones of the user's target repo, accepted work pushed, rollback of rejected attempts, draft PRs, local project memory (see "Git-Backed Workspace") — done
 12. CI/CD — eval gate + deploy pipeline as described above (depends on 10 and 11)
 13. Unifying Helm chart into a single `helm install`
 

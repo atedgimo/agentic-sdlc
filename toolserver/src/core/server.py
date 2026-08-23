@@ -41,6 +41,10 @@ class DynamicMCPServer:
         # Update global FastMCP instance
         mcp = FastMCP(name=self.name)
         self.mcp = mcp
+        # Step 11: the workspace lifecycle routes (/workspace/…) live on the same HTTP app as /mcp
+        from .workspace_api import register
+
+        register(self.mcp)
 
         # Track loaded tools
         self.loaded_tools: list[str] = []

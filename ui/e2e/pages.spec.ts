@@ -15,6 +15,33 @@ test("agents: the declared graph, the cluster view, and the Coder's gated tool",
   await expect(page.getByTestId("tools-table")).toContainText("run_pytest")
 })
 
+test("agents: the project memory panel lists, adds and retires notes", async ({ page, request }) => {
+  await request.post(`${API}/memory`, { data: { project: "sample-project", note: "tests live in tests/, one file per feature" } })
+  await open(page, "/agents")
+  await expect(page.getByTestId("memory")).toContainText("tests live in tests/, one file per feature")
+  await page.getByTestId("note-input").fill("sqrt of a negative number raises ValueError")
+  await page.getByTestId("note-add").click()
+  const note = page.locator('[data-testid^="note-"]').filter({ hasText: "sqrt of a negative number" })
+  await expect(note).toBeVisible()
+  await expect(note).toContainText("manual")
+  await note.getByRole("button", { name: "Retire note" }).click()
+  await expect(page.getByTestId("memory")).not.toContainText("sqrt of a negative number")
+  await page.getByTestId("agent-testing").click()
+  await expect(page.getByTestId("tool-git_diff")).toContainText("read-only diff") // the Testing agent's git evidence (step 11)
+})
+
+test("a completed strip links its branch and draft PR; rejected attempts are rolled back", async ({ page, request }) => {
+  const r = await request.post(`${API}/features?auto_approve=true&unattended=true`, { data: { title: "Git-backed strip", description: "power() and sqrt() on the task's own clone", source: "ui" } })
+  const id = (await r.json()).id as string
+  await open(page, `/strips/${id}`)
+  await expect(page.getByTestId("branch-link")).toContainText(`asdlc/${id}`)
+  await expect(page.getByTestId("branch-link")).toHaveAttribute("href", /github\.com\/.*\/tree\/asdlc\//)
+  await expect(page.getByTestId("pr-link")).toContainText("PR #", { timeout: 30_000 })
+  await expect(page.getByTestId("strip-git")).toContainText("PR #")
+  await page.goto("/")
+  await expect(page.getByTestId(`row-${id}`).getByTestId("row-git")).toContainText("PR #")
+})
+
 test("cost: KPIs, range switch, by-agent bars, top strips", async ({ page, request }) => {
   await request.post(`${API}/features?auto_approve=true`, { data: { title: "Cost probe", description: "a completed strip for the cost page", source: "ui" } })
   await open(page, "/cost")

@@ -98,9 +98,20 @@ export interface PlanTask {
   acceptance_criteria?: string[]
 }
 
+/** Step 11: a gate-rejected attempt whose writes/commits were discarded (the clone was reset to `to`). */
+export interface Rollback {
+  attempt_n: number
+  step: string
+  to: string | null
+  from?: string | null
+  writes?: string[]
+  commits?: string[]
+  at?: string
+}
+
 export interface Task {
   id: string
-  spec: { goal: string | null; project: string; request: FeatureRequest | null; pipeline: string; agent: string | null; max_loops: number | null; auto_approve: boolean }
+  spec: { goal: string | null; project: string; request: FeatureRequest | null; pipeline: string; agent: string | null; max_loops: number | null; auto_approve: boolean; git?: "remote" | "local"; memory?: boolean }
   state: TaskState
   created_at: string
   updated_at: string
@@ -114,6 +125,28 @@ export interface Task {
   pending: Pending | null
   decisions: { at: string; step: string; attempt_n: number | null; decision: DecisionKind; comment: string | null; kind?: "step" | "tool"; tool?: string | null; from_step?: string | null }[]
   trace_id: string | null
+  // step 11: the task's own clone of the target repository
+  workspace?: string | null
+  repo?: string | null
+  branch?: string | null
+  workspace_head?: string | null
+  branch_url?: string | null
+  pr_url?: string | null
+  pr_number?: number | null
+  rollbacks?: Rollback[]
+  workspace_removed?: boolean
+}
+
+/** Step 11: one project-memory note (orchestrator/asdlc_orchestrator/memory.py). */
+export interface ProjectNote {
+  id: number
+  project: string
+  kind: "reviewer" | "pitfall" | "convention" | "history" | "manual"
+  note: string
+  source_task: string | null
+  source_step: string | null
+  at: string
+  active: boolean
 }
 
 export interface Spec {
@@ -231,6 +264,7 @@ export interface Config {
   langfuse_project: string
   version: string
   agents: string[]
+  git?: { enabled: boolean; repo: string | null; base: string }
   pipelines: Record<string, StepDef[]>
 }
 

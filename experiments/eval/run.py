@@ -4,8 +4,9 @@
     uv run python -m eval.run --family testing --target demo --judge fake     # free, against the demo backend
     uv run python -m eval.datasets_sync                                     # (see datasets.py) push YAML → Langfuse
 
-Env (cluster target): ORCH_URL (http://<vm-ip>:30084), LANGFUSE_* (scores on traces, best-effort), VERTEX_* (the judge),
-KUBE_CONTEXT / NS (workspace seeding through the ToolServer pod).
+Env (cluster target): ORCH_URL (http://<vm-ip>:30084), LANGFUSE_* (scores on traces, best-effort), VERTEX_* (the judge).
+Since step 11 every item runs on its own clone of the target repository (seeded by the orchestrator from the item's
+`setup.files`), so items of every family run concurrently and nothing is pushed.
 """
 
 from __future__ import annotations
@@ -20,29 +21,21 @@ from typing import Any
 
 from .datasets import FAMILIES, Item, load_all
 from .evaluators import evaluate
-from .harness import Orchestrator, Workspace
+from .harness import Orchestrator
 from .judge import FakeJudge, Judge, VertexJudge
 from .report import write
 
 
-async def run_item(orch: Orchestrator, ws: Workspace, item: Item, run: str, timeout: float, lock: asyncio.Lock) -> dict[str, Any]:
-    """Seed, start and wait for one item's task; scoring happens later, once, with the costs."""
+async def run_item(orch: Orchestrator, item: Item, run: str, timeout: float) -> dict[str, Any]:
+    """Start and wait for one item's task (its setup files ride in the spec); scoring happens later, once, with the costs."""
     rec: dict[str, Any] = {"family": item.family, "item": item.id, "tags": item.tags}
     t0 = time.monotonic()
     try:
-        needs_ws = item.family in ("coder", "testing", "e2e")  # the workspace is shared: one of these at a time
-        if needs_ws:
-            await lock.acquire()
-        try:
-            if item.setup:
-                rec["setup"] = await asyncio.to_thread(ws.apply, item.setup)
-            task_id = await orch.start(item, run)
-            rec["task_id"] = task_id
-            task = await orch.wait(task_id, timeout=timeout)
-        finally:
-            if needs_ws:
-                lock.release()
+        task_id = await orch.start(item, run)
+        rec["task_id"] = task_id
+        task = await orch.wait(task_id, timeout=timeout)
         rec["state"] = task["state"]
+        rec["branch"] = task.get("branch")
         rec["trace_id"] = task.get("trace_id")
         rec["trace_url"] = (task.get("attempts") or [{}])[-1].get("trace_url") if task.get("attempts") else None
         rec["_task"] = task
@@ -140,14 +133,12 @@ async def main(argv: list[str] | None = None) -> int:
     orch = Orchestrator(base)
     health = await orch.healthy()
     print(f"run {run} · target {args.target} ({base}, {health.get('repository')}) · {len(items)} item(s) · judge {judge_kind}")
-    ws = Workspace(enabled=args.target == "cluster")
     sem = asyncio.Semaphore(max(1, args.concurrency))
-    lock = asyncio.Lock()
     started = datetime.now(timezone.utc)
 
     async def guarded(it: Item) -> dict[str, Any]:
         async with sem:
-            rec = await run_item(orch, ws, it, run, args.timeout, lock)
+            rec = await run_item(orch, it, run, args.timeout)
             flag = "ERR " if rec.get("error") else "ok  "
             print(f"  {flag}  {it.family}/{it.id:<38} {rec.get('state', '-'):<10} {rec['seconds']:>6.1f}s  {rec.get('error', '')[:80]}")
             return rec

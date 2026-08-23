@@ -12,6 +12,8 @@
     GET  /cost?since=<iso>         {"usd", "since", "source": langfuse|demo|unavailable} — Langfuse's own cost metric, cached 30 s
     GET  /config                   langfuse public URL/project, declared pipelines (for the UI)
     GET  /agents                   declared graph + live agent cards
+    GET  /memory?project= · POST /memory · DELETE /memory/{id}      step 11: the project notes the prompts carry
+    GET  /workspace · POST /workspace/gc?hours=                      step 11: target repo health; remove finished clones
     GET  /healthz · GET /          small built-in UI (static/index.html); /docs = OpenAPI
 """
 
@@ -35,10 +37,12 @@ from .a2a import A2AClient
 from .cost import cost_since
 from .events import sse
 from .markdown import parse_feature_markdown
+from .memory import KINDS, ProjectNote
 from .models import FeatureRequest, Task, TaskSpec, TaskState
 from .registry import load_pipeline
 from .service import Orchestrator
 from .store import JsonFileRepository, PostgresRepository
+from .workspace import WorkspaceError, workspace_from_env
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -50,11 +54,17 @@ class DecisionBody(BaseModel):
     from_step: str | None = None  # retry only: re-run from an earlier step (hierarchical escalation)
 
 
+class NoteBody(BaseModel):
+    project: str = "sample-project"
+    note: str
+    kind: str = "manual"
+
+
 def build_default_orchestrator() -> Orchestrator:
     tracing.setup()
     state_path = os.environ.get("STATE_PATH", "./tasks.json")
     repo = PostgresRepository(import_from=state_path) if os.environ.get("PGHOST") else JsonFileRepository(state_path)
-    return Orchestrator(repo, load_pipeline(), model=os.environ.get("CODER_MODEL", "gemini-3.5-flash-lite"))
+    return Orchestrator(repo, load_pipeline(), model=os.environ.get("CODER_MODEL", "gemini-3.5-flash-lite"), workspace=workspace_from_env())
 
 
 def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
@@ -86,6 +96,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             task = await orch.create(spec)
         except KeyError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+        except WorkspaceError as exc:  # the clone could not be made — nothing runs on an unknown tree
+            raise HTTPException(status_code=502, detail=f"workspace: {exc}")
         schedule(orch.run_task(task.id))
         return {"id": task.id, "state": task.state, "pipeline": task.cursor.pipeline}
 
@@ -163,6 +175,35 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/stats")
     async def stats() -> dict[str, Any]:
         return statsmod.compute(await orch.repo.list())
+
+    # ---- step 11: project memory + workspace -------------------------------------------------------
+    @app.get("/memory")
+    async def memory(project: str | None = None, active: bool = True, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
+        notes = await orch.repo.list_notes(project, active=active, limit=limit)
+        return {"project": project, "notes": [n.model_dump(mode="json") for n in notes], "kinds": list(KINDS)}
+
+    @app.post("/memory", status_code=201)
+    async def add_note(body: NoteBody) -> dict[str, Any]:
+        if body.kind not in KINDS:
+            raise HTTPException(status_code=422, detail=f"kind must be one of {', '.join(KINDS)}")
+        note = await orch.repo.add_note(ProjectNote(project=body.project, kind=body.kind, note=body.note.strip()[:300]))  # type: ignore[arg-type]
+        await orch._event("memory", None, "you", f"noted [{note.kind}] {note.note[:220]}", {"kind": note.kind, "note_id": note.id, "project": note.project})
+        return note.model_dump(mode="json")
+
+    @app.delete("/memory/{note_id}")
+    async def forget(note_id: int) -> dict[str, Any]:
+        if not await orch.repo.deactivate_note(note_id):
+            raise HTTPException(status_code=404, detail=f"note {note_id} not found (or already retired)")
+        await orch._event("memory", None, "you", f"retired note #{note_id}", {"note_id": note_id, "retired": True})
+        return {"id": note_id, "active": False}
+
+    @app.get("/workspace")
+    async def workspace() -> dict[str, Any]:
+        return await orch.workspace.health()
+
+    @app.post("/workspace/gc")
+    async def workspace_gc(hours: float = Query(default=24.0, ge=0)) -> dict[str, Any]:
+        return await orch.gc_workspaces(hours)
 
     @app.get("/cost/strips")
     async def cost_strips(range: str = "30d") -> dict[str, Any]:
@@ -268,6 +309,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             "langfuse_project": os.environ.get("LANGFUSE_PROJECT", "asdlc"),
             "version": __version__,
             "agents": list(orch.pipeline.agents),
+            "git": {"enabled": orch.workspace.enabled, "repo": orch.target_repo or getattr(orch.workspace, "repo", None),
+                    "base": orch.target_base or getattr(orch.workspace, "base", None) or "main"},
             "pipelines": {n: [{"step": s.step, "agent": s.agent, "gate": s.gate, "on_fail": s.on_fail, "max_loops": s.max_loops,
                                "approval": s.approval, "per_work_item": s.per_work_item, "artifact_kind": s.artifact_kind,
                                "tool_policy": s.tool_policy}
@@ -289,6 +332,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             "repository": orch.repo.kind,
             "state_path": str(getattr(orch.repo, "path", getattr(orch.repo, "import_from", "")) or ""),
             "tracing": tracing.configured(),
+            "workspace": orch.workspace.enabled,
         }
 
     return app

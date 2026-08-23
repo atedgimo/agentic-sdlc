@@ -56,7 +56,7 @@ test("a tool ask on the clearance page: Reject with a reason, then Allow from th
   await expect(page).toHaveURL(new RegExp(`/clearance/${id}$`))
   await expect(page.getByTestId("clearance-title")).toHaveText(/coder asks to commit/i)
   await expect(page.getByTestId("tab-evidence")).toHaveAttribute("aria-selected", "true")
-  await expect(page.getByTestId("artifact-body")).toContainText("sample-project/calc.py")
+  await expect(page.getByTestId("artifact-body")).toContainText(`tasks/${id}/calc.py`) // step 11: the task's own clone
   await page.getByTestId("request-changes").click()
   await page.getByTestId("changes-note").fill("not yet — squash first")
   await page.getByTestId("request-changes").click()
