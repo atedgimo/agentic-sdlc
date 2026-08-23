@@ -868,6 +868,80 @@ make workspace-clones · make workspace-gc HOURS=24 · make memory
 - The smoke read the task the moment it turned `completed` and saw no PR: the draft PR is opened right after (one GitHub
   call) — poll for `pr_url` for a few seconds.
 
+## Step 12 — CI/CD: the free layers on GitHub's runners, the eval gate and the deploys on a runner inside the VM
+
+Until step 11 every layer of the evaluation strategy (`docs/evaluation-strategy.md`) was run by hand. Step 12 wires them
+into GitHub Actions with the constraint the brief names: GitHub's cloud runners cannot reach the k3s cluster in the
+Multipass VM, so anything that needs the agents — the **paid eval gate** and the **deploys** — runs on a **self-hosted
+runner inside the VM**; everything free runs in the cloud.
+
+```
+push / PR ──► .github/workflows/ci.yml  (ubuntu-latest, ≈ 5 min, $0)
+              pytest ×3 (uv, lockfiles) · board typecheck + Playwright (demo backend) · eval-demo (L2) · helm/kustomize render · secret guard
+PR        ──► .github/workflows/eval-gate.yml  (self-hosted `asdlc-vm`, concurrency group asdlc-cluster)
+              only while ASDLC_EVAL_GATE=on (make eval-gate-on|off), or with the label `eval:full`
+              ci-smoke → credentials from the cluster → make eval-run TAG=regression → report + diff vs. baseline
+              → ONE PR comment (updated in place) + job summary + artifact → fails below thresholds.yaml
+nightly / dispatch ──► the same workflow: FAMILY=all (schedule 03:00 UTC, best effort) or any family/tag/run on demand
+push to main ──► deploy job of ci.yml (after every free job is green; `[skip deploy]` skips it; dispatch with deploy=true tests a branch)
+              make ci-build IMAGE_TAG=sha-<7> · ci-import (docker save | k3s ctr import) · ci-push (GHCR :sha-<7> + :main)
+              · ci-deploy (helm upgrade orchestrator + ui --set image.tag, ToolServer via kustomize, agents) · ci-smoke
+```
+
+What was built:
+
+- **The runner** — `make runner-install CONFIRM=yes` (`infra/scripts/runner-install.sh`) installs, inside the VM as `ubuntu`,
+  docker-ce (native arm64 builds), helm, uv, gh and the latest `actions-runner` (linux-arm64) as a systemd service with
+  labels `self-hosted, Linux, ARM64, asdlc-vm`; `~/.kube/config` from `/etc/rancher/k3s/k3s.yaml`; a `.env` of non-secret
+  settings the jobs read (`KUBECONFIG`, `KUBE_CONTEXT=default`, `RUNNER_IN_VM=1`, `VM_IP`, `ORCH_URL`, `TARGET_REPO`,
+  `VERTEX_LOCATION`). The registration token comes from `gh api` on the Mac and travels to the VM on stdin (never an
+  argument, never printed). `make runner-status` / `runner-remove CONFIRM=yes`.
+- **No secrets in GitHub** — the gate reads the Langfuse keys (Secret `asdlc/langfuse-keys`) and the Vertex service account
+  (Secret `kagent/kagent-google-creds`, `credentials.json`) from the cluster at run time (`infra/scripts/cluster-creds.sh`,
+  masked into `$GITHUB_ENV`); GHCR pushes use the workflow's own `GITHUB_TOKEN` (`packages: write`). The private repository
+  means no fork PR can reach the runner.
+- **Images by commit** — `IMAGE_TAG=sha-<7>` (`make ci-build`), imported into k3s containerd on the node (`make ci-import`:
+  `docker save | sudo k3s ctr -n k8s.io images import -`), pushed to `ghcr.io/atedgimo/asdlc-{toolserver,orchestrator,ui}`
+  as `:sha-<7>` and `:main` (`make ci-push`) — a publication for the cloud stage; the VM keeps `imagePullPolicy: Never`.
+  `make ci-deploy` = `helm upgrade --set image.tag` (real rollouts, `helm rollback` works), ToolServer through
+  `kubectl kustomize … | sed image tag | apply`, agents applied and awaited; `make ci-smoke` = /healthz, /workspace reachable
+  with the token, every agent Ready, the board and its /api proxy — no model call.
+- **The diff** — `make eval-diff B=<run> [A=<run>]` (`experiments/eval/diff.py`): per family and per item score/cost deltas,
+  regressions = score −0.10, a new error, or cost +50 % on items ≥ $0.01; `thresholds.yaml: baseline` names A by default;
+  `make eval-baseline RUN=<run>` moves it (a reviewed commit). Partial runs are compared on what they cover.
+- **The switch** — repository variable `ASDLC_EVAL_GATE` (`make eval-gate-on|off|status`); `eval:full` label; manual
+  `workflow_dispatch` with family/tag/run inputs; the nightly full set at 03:00 UTC when the runner is online.
+- **The target repository** — `make sample-repo-ci CONFIRM=yes` commits a pytest workflow to `asdlc-sample-calc` so the
+  agents' draft PRs carry a check (needs `gh auth refresh -s workflow` once: GitHub refuses workflow files from a token
+  without that scope).
+- **`make guard`** — the secret-pattern scan (`infra/scripts/secret-guard.sh`, `--staged` for a pre-commit hook) that used
+  to be a grep we ran by hand; the CI `guard` job runs it over every tracked file.
+
+### Step-12 baseline (2026-08-23)
+
+- Cloud CI on the branch: pytest toolserver 30 / orchestrator 115 / experiments 15, board typecheck + 11 Playwright tests,
+  eval-demo (43 items, informational thresholds), charts render, guard clean — ≈ 5 min, all green.
+- Runner `asdlc-vm` online (actions-runner 2.336.0, docker 29.7.2, helm 3.21, uv 0.12.5, gh 2.98) after one
+  `make runner-install CONFIRM=yes` (≈ 6 min, the docker install dominates).
+- Deploy job (dispatched on the branch with `deploy=true`): LIVE_DEPLOY_RESULT
+- Eval gate: LIVE_GATE_RESULT
+
+### Step-12 traps
+
+- `astral-sh/setup-uv`'s post-job cache prune hung for five minutes in the job that syncs two projects → `prune-cache: false`.
+- GitHub refuses to create `.github/workflows/*` through a token without the `workflow` OAuth scope (the `gh` login) or the
+  "Workflows" permission (a fine-grained PAT) — `gh auth refresh -h github.com -s workflow` once.
+- `multipass exec` and `kubectl exec` both forward stdin, so secrets go in on stdin (`read -r TOKEN`), never as arguments
+  that show in `ps`; a heredoc and a here-string cannot both feed the same command — the script is passed with `bash -c`.
+- `--single-branch` (step 11) and now `make eval-run` from the runner: it sources `.env` only if present and takes
+  `ORCH_URL` / `LANGFUSE_BASE_URL` from the environment (the runner's `.env`) instead of `multipass info`.
+- Inside the VM the kubeconfig context is `default`, not `asdlc`; every script takes `KUBE_CONTEXT` from the environment
+  (`lib.sh` defaults it to `asdlc` only when unset).
+- A deploy restarts the orchestrator; the engine recovers interrupted attempts, and the `asdlc-cluster` concurrency group
+  keeps deploys and evaluations apart. The workflow-level `cancel-in-progress` is off for `main`.
+- The self-hosted job queue: with the VM off, self-hosted jobs wait up to 24 h and then fail — the PR still shows the cloud
+  jobs; `make runner-status` says offline.
+
 ## Troubleshooting
 
 **VM IP changed after a restart** → `make kubeconfig` rewrites the context. If kubectl then fails

@@ -24,15 +24,16 @@ make toolserver-test    # toolserver/tests         the seven tools, the /workspa
 make eval-test          # experiments/tests        evaluators, datasets, report, the runner on the in-process demo
 make board-e2e          # ui/e2e                   every screen against the demo backend (Playwright)
 ```
-Results: the terminal (step 12 wires them into the PR check).
+Results: the terminal; in CI the `python`, `board`, `charts` and `guard` jobs of `.github/workflows/ci.yml` on every push and PR.
 
 **L2 — offline evals** (`experiments/eval/run.py --target demo`; the demo backend is the real engine with canned agents)
 
 ```
 make eval-demo                         # every family, the fake judge → experiments/runs/<run>.json + .md, thresholds informational
 ```
-Results: `experiments/runs/demo-<timestamp>.md`. The canned agents are *not* the agents under test — a failure here is a
-harness or orchestration bug, never a prompt problem; a pass says nothing about the model.
+Results: `experiments/runs/demo-<timestamp>.md`; in CI the `eval-demo` job (report in the job summary + artifact). The canned
+agents are *not* the agents under test — a failure here is a harness or orchestration bug, never a prompt problem; a pass
+says nothing about the model.
 
 **L3 — online evals** (the orchestrator is the harness: each item becomes a task = one Langfuse trace on its own clone)
 
@@ -40,7 +41,12 @@ harness or orchestration bug, never a prompt problem; a pass says nothing about 
 make eval-run FAMILY=all|pdm|architect|techlead|coder|testing|e2e RUN=<name> [TAG=regression] [LIMIT=n] [CONCURRENCY=4] [JUDGE=vertex|fake|none]
 make eval-report RUN=<name>            # re-check a run against the current thresholds (exit 1 below them) — the CI contract
 make eval-datasets                     # mirror experiments/datasets/*.yaml into Langfuse datasets asdlc/<family>
+make eval-diff B=<run> [A=<run>]       # what moved vs. the baseline (thresholds.yaml: baseline), regressions named per item
+make eval-gate-on | eval-gate-off      # the PR gate switch (repository variable ASDLC_EVAL_GATE); label `eval:full` for all 43
 ```
+In CI: `.github/workflows/eval-gate.yml` on the self-hosted runner in the VM — the regression subset on every PR while the
+gate is on, the full set nightly (03:00 UTC, when the VM is up) or on demand (workflow_dispatch); one PR comment with the
+family table, the threshold lines, the diff and the full report folded away; the check fails below the thresholds.
 Results, in order of usefulness:
 1. `experiments/runs/<run>.md` — per family: code score, judge score, errors, completion; per item: every score with its
    comment and the trace link. `<run>.json` carries the raw records (`usd` per item, seconds, branch, scores).
@@ -130,10 +136,10 @@ on the Vertex trial credit; GitHub Actions minutes are free on the self-hosted r
 
 | Gap | Plan |
 |---|---|
-| no run-to-run diff | `make eval-diff` — step 12 (the CI comment on the PR) |
-| no repeats / variance | `--repeat 3` in the runner, pass@k per item — step 12 |
+| ~~no run-to-run diff~~ | done (step 12): `make eval-diff`, posted on the PR by the gate |
+| no repeats / variance | `--repeat 3` in the runner, pass@k per item — later (cost × 3) |
 | no holdout slice | tag `holdout`, excluded from tuning runs, reported separately |
 | L4 is observation only | run the evaluators on every completed strip (the record is already there), score in Langfuse, a "quality" tile on the board |
 | model version is an alias | pin a dated Gemini version in the ModelConfig; full re-baseline on bumps |
 | staging = prod | two releases of the umbrella chart — step 13 |
-| L1–L3 are run by hand | GitHub Actions + a self-hosted runner in the VM — step 12 |
+| ~~L1–L3 are run by hand~~ | done (step 12): cloud CI for L1/L2, the VM runner for L3 (switchable) and the deploys |

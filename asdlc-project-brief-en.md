@@ -165,6 +165,14 @@ links) are the acceptance tests for the new layout.
 ## CI/CD — Two Separate Runner Layers
 1. **Eval Gate (regular cloud runner, doesn't need the cluster)**: `langfuse/experiment-action` runs on every PR — checks agent logic (prompts/orchestration code) against a dataset, blocks merge if the score drops below a threshold, comments on the PR with the result
 2. **Deploy (self-hosted runner inside the local network)**: after the eval gate is green → build image → push to registry (cloud runner) → `helm upgrade`/`kubectl apply` via a self-hosted runner running inside the VM/local network (required because GitHub cloud runners can't reach the local cluster)
+- **Decided and built (step 12, 2026-08-23)**: the eval gate is our own runner (`make eval-run` + `thresholds.yaml` + the
+  run-to-run diff), not `langfuse/experiment-action` (the self-hosted Langfuse v4 events-only has no dataset-run API), and it
+  runs on the **self-hosted runner inside the VM** because the real agents live there; the cloud runner gets the free layers
+  (unit tests ×3, board Playwright, demo eval, chart render, secret guard). The paid PR gate is **switchable** (repository
+  variable `ASDLC_EVAL_GATE`, `make eval-gate-on|off`; label `eval:full`; nightly full set; manual dispatch). Images are built
+  natively on the runner, tagged by commit sha, imported into k3s and **also pushed to GHCR** (a publication for the cloud
+  stage — the VM still uses `imagePullPolicy: Never`). No secrets are stored in GitHub: the gate reads Langfuse/Vertex
+  credentials from the cluster at run time. The target repository gets a pytest workflow so the agents' draft PRs show a check.
 
 ## Infrastructure: Local First, Cloud Later
 - **Development**: k3s inside a local VM (e.g. Multipass, 4 CPU/8GB+), not kind/minikube — k3s gives an experience closer to a real cluster (networking, node-level pressure)
@@ -184,7 +192,7 @@ links) are the acceptance tests for the new layout.
 9. UI v2 from a mockup — redesign the board against a mockup the user provides (see "UI v2 — from a Mockup")
 10. Evaluation and dataset — Langfuse datasets + experiments + evaluators (see "Evaluation and Dataset")
 11. Git-backed workspace — per-task clones of the user's target repo, accepted work pushed, rollback of rejected attempts, draft PRs, local project memory (see "Git-Backed Workspace") — done
-12. CI/CD — eval gate + deploy pipeline as described above (depends on 10 and 11)
+12. CI/CD — eval gate + deploy pipeline as described above (depends on 10 and 11) — done
 13. Unifying Helm chart into a single `helm install`
 14. Release readiness — delete redundant or unused files; run a security review, a frontend review and an architecture review
     and fix what they find; arrange all documentation (a top-level README that explains the project, its structure, how to
