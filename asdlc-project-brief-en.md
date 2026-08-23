@@ -189,6 +189,8 @@ links) are the acceptance tests for the new layout.
 14. Release readiness — delete redundant or unused files; run a security review, a frontend review and an architecture review
     and fix what they find; arrange all documentation (a top-level README that explains the project, its structure, how to
     run it, every component's README consistent); publish as an MIT-licensed project (LICENSE, headers where customary)
+15. Coder harness revisited — evaluate **mini-SWE-agent** as the Coder's harness (the brief's BYO option) against the
+    current custom read/write/run_pytest loop: same datasets, same gates; keep whichever scores better per cost
 
 ## Open Questions for Later Discussion
 - Evaluation dataset structure: how many "simple" tasks are representative, and what exactly is the golden output for each

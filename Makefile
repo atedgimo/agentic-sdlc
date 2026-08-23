@@ -414,8 +414,8 @@ eval-datasets: ## Push experiments/datasets/*.yaml into Langfuse datasets asdlc/
 	@cd experiments && set -a && . ../.env && set +a && LANGFUSE_BASE_URL="$${LANGFUSE_BASE_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300}" uv run python -m eval.datasets_sync
 
 eval-run: ## Run FAMILY=all|pdm|architect|techlead|coder|testing|e2e through the cluster (RUN=<name>, LIMIT=<n>, TAG=regression, JUDGE=vertex|fake|none, CONCURRENCY=<n>); report in experiments/runs/
-	@cd experiments && set -a && . ../.env && set +a && \
-	   ORCH_URL="http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084" \
+	@cd experiments && set -a && { [ -f ../.env ] && . ../.env || true; } && set +a && \
+	   ORCH_URL="$${ORCH_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084}" \
 	   LANGFUSE_BASE_URL="$${LANGFUSE_BASE_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300}" \
 	   KUBE_CONTEXT=$(KUBE_CONTEXT) NS=$(NS) PYTHONUNBUFFERED=1 \
 	   uv run python -m eval.run --target cluster --family "$${FAMILY:-all}" $${RUN:+--run "$$RUN"} $${LIMIT:+--limit "$$LIMIT"} $${TAG:+--tag "$$TAG"} $${JUDGE:+--judge "$$JUDGE"} $${CONCURRENCY:+--concurrency "$$CONCURRENCY"}
@@ -463,6 +463,62 @@ git-smoke: ## Live: a code task on its own clone → accepted work pushed to asd
 	@REJECT="$(REJECT)" GOAL="$(SMOKE_GOAL)" $(SCRIPTS)/git-smoke.sh
 
 git-up: toolserver-test toolserver-redeploy toolserver-deploy repo-secret orch-test orch-redeploy orch-deploy testing-apply hitl-apply board-redeploy git-smoke ## Everything for step 11 after `make repo-create CONFIRM=yes` and the PAT in .env
+
+##@ CI/CD (step 12): cloud CI for the free layers, a self-hosted runner in the VM for the eval gate and the deploys
+
+IMAGE_TAG ?= sha-$(shell git rev-parse --short=7 HEAD)
+GHCR      ?= ghcr.io/atedgimo
+
+guard: ## Secret-pattern scan over every tracked file (the CI `guard` job); `infra/scripts/secret-guard.sh --staged` = a pre-commit hook
+	@$(SCRIPTS)/secret-guard.sh
+
+eval-diff: ## Compare two evaluation runs item by item: make eval-diff B=<run> [A=<run>] (A defaults to thresholds.yaml's baseline); exit 1 on regressions
+	@cd experiments && uv run python -m eval.diff $(A) $(B)
+
+eval-baseline: ## Point thresholds.yaml's baseline at RUN=<run> — an explicit, reviewed commit (docs/evaluation-strategy.md)
+	@test -f experiments/runs/$(RUN).json || { echo "no experiments/runs/$(RUN).json"; exit 1; }
+	@sed -i '' 's/^baseline: .*/baseline: $(RUN)/' experiments/thresholds.yaml && grep -n '^baseline:' experiments/thresholds.yaml
+
+eval-gate-on: ## Enable the paid PR eval gate (repository variable ASDLC_EVAL_GATE=on → .github/workflows/eval-gate.yml runs on every PR, ≈ $0.05)
+	@$(SCRIPTS)/eval-gate.sh on
+
+eval-gate-off: ## Disable the PR eval gate (the cloud CI, manual runs and the nightly are unaffected)
+	@$(SCRIPTS)/eval-gate.sh off
+
+eval-gate-status: ## Print the gate variable
+	@$(SCRIPTS)/eval-gate.sh status
+
+runner-install: ## Install the GitHub Actions runner (+ docker, helm, uv, gh) as a systemd service INSIDE the VM, label asdlc-vm — CONFIRM=yes
+	@CONFIRM="$(CONFIRM)" $(SCRIPTS)/runner-install.sh
+
+runner-status: ## The runner: GitHub's view (online/offline/busy), the service in the VM, the gate variable
+	@$(SCRIPTS)/runner-status.sh
+
+runner-remove: ## Stop, unregister and delete the runner from the VM and GitHub — CONFIRM=yes
+	@REMOVE=yes CONFIRM="$(CONFIRM)" $(SCRIPTS)/runner-status.sh
+
+ci-build: ## Build the three images natively, tagged IMAGE_TAG (sha-<7>): asdlc/toolserver, asdlc/orchestrator, asdlc/ui
+	@docker build --platform linux/arm64 -t asdlc/toolserver:$(IMAGE_TAG) toolserver
+	@docker build --platform linux/arm64 -t asdlc/orchestrator:$(IMAGE_TAG) orchestrator
+	@docker build --platform linux/arm64 -t asdlc/ui:$(IMAGE_TAG) ui
+
+ci-import: ## Put the three IMAGE_TAG images into k3s containerd (inside the VM: docker save | k3s ctr import; from the Mac: image-load.sh)
+	@for n in toolserver orchestrator ui; do IMAGE=asdlc/$$n:$(IMAGE_TAG) $(SCRIPTS)/ci-import.sh; done
+
+ci-push: ## Push the three images to GHCR as $(GHCR)/asdlc-<name>:$(IMAGE_TAG) and :main (docker login ghcr.io first; CI uses GITHUB_TOKEN)
+	@for n in toolserver orchestrator ui; do docker tag asdlc/$$n:$(IMAGE_TAG) $(GHCR)/asdlc-$$n:$(IMAGE_TAG) && docker push -q $(GHCR)/asdlc-$$n:$(IMAGE_TAG) \
+	   && docker tag asdlc/$$n:$(IMAGE_TAG) $(GHCR)/asdlc-$$n:main && docker push -q $(GHCR)/asdlc-$$n:main && echo "pushed $(GHCR)/asdlc-$$n:$(IMAGE_TAG) (+ :main)"; done
+
+ci-deploy: ## Roll the cluster to IMAGE_TAG: helm upgrade orchestrator + ui, ToolServer via kustomize, agents applied, rollouts awaited
+	@IMAGE_TAG=$(IMAGE_TAG) $(SCRIPTS)/ci-deploy.sh
+
+ci-smoke: ## Unpaid post-deploy checks: /healthz, /workspace reachable, every agent Ready, the board answers
+	@$(SCRIPTS)/ci-smoke.sh
+
+sample-repo-ci: ## Commit .github/workflows/tests.yml (pytest on push/PR) to TARGET_REPO so the agents' draft PRs get a check — CONFIRM=yes
+	@CONFIRM="$(CONFIRM)" $(SCRIPTS)/sample-repo-ci.sh
+
+ci-up: guard runner-install eval-gate-on ## Everything for step 12 on the host side (CONFIRM=yes for the runner); the workflows do the rest
 
 ##@ Lifecycle
 

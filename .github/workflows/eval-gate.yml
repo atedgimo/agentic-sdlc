@@ -1,0 +1,118 @@
+# Eval gate — L3: the real agents on the cluster, against the versioned datasets (step 12).
+# Runs on the self-hosted runner inside the VM (the cluster is not reachable from GitHub's runners).
+#   pull_request   the regression subset (7 items, ≈ $0.05) — only while the repository variable ASDLC_EVAL_GATE is "on"
+#                  (`make eval-gate-on|off`); the label `eval:full` runs all 43 items on that PR regardless
+#   schedule       nightly full set (best effort: needs the VM and its runner online)
+#   workflow_dispatch   any family / tag / run name, on demand
+# The job fails below experiments/thresholds.yaml (that is the merge block); the PR gets ONE comment, updated on every run,
+# with the family table, the threshold lines, the diff against the baseline and the full report folded away.
+# Credentials (Langfuse keys, the Vertex service account) are read from the cluster at run time — nothing lives in GitHub.
+name: Eval gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      family:
+        description: "all | pdm | architect | techlead | coder | testing | e2e (comma-separated allowed)"
+        default: all
+      tag:
+        description: "only items with this tag (e.g. regression); empty = every item"
+        default: ""
+      run:
+        description: "run name (default manual-<run number>)"
+        default: ""
+
+concurrency:
+  group: asdlc-cluster
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: eval · cluster (L3)
+    if: github.event_name != 'pull_request' || vars.ASDLC_EVAL_GATE == 'on' || contains(github.event.pull_request.labels.*.name, 'eval:full')
+    runs-on: [self-hosted, asdlc-vm]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PYTHONUNBUFFERED: "1"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: parameters
+        id: p
+        run: |
+          case "${{ github.event_name }}" in
+            pull_request)
+              if [ "${{ contains(github.event.pull_request.labels.*.name, 'eval:full') }}" = "true" ]; then tag=""; else tag=regression; fi
+              fam=all; run="pr-${{ github.event.pull_request.number }}-$(git rev-parse --short=7 HEAD)" ;;
+            schedule) fam=all; tag=""; run="nightly-$(date -u +%Y%m%d)" ;;
+            *) fam="${{ inputs.family }}"; tag="${{ inputs.tag }}"; run="${{ inputs.run }}"; [ -n "$run" ] || run="manual-${{ github.run_number }}" ;;
+          esac
+          { echo "family=$fam"; echo "tag=$tag"; echo "run=$run"; } >> "$GITHUB_OUTPUT"
+          echo "family=$fam tag=${tag:-<none>} run=$run"
+
+      - name: cluster check
+        run: infra/scripts/ci-smoke.sh
+
+      - name: credentials from the cluster
+        run: infra/scripts/cluster-creds.sh
+
+      - name: evaluate
+        id: eval
+        continue-on-error: true
+        run: |
+          (cd experiments && uv sync --frozen)
+          make eval-run FAMILY="${{ steps.p.outputs.family }}" TAG="${{ steps.p.outputs.tag }}" RUN="${{ steps.p.outputs.run }}" CONCURRENCY=4
+
+      - name: report + diff
+        id: report
+        run: |
+          run="${{ steps.p.outputs.run }}"
+          base="$(cd experiments && uv run python -c 'from eval.diff import baseline_name; print(baseline_name() or "")')"
+          verdict="$([ "${{ steps.eval.outcome }}" = success ] && echo PASS || echo FAIL)"
+          {
+            echo "<!-- asdlc-eval-gate -->"
+            echo "## Eval gate \`$run\` — **$verdict** (${{ steps.p.outputs.family }}${{ steps.p.outputs.tag && format(', tag `{0}`', steps.p.outputs.tag) }}, ${{ github.event_name }})"
+            echo
+            if [ -f "experiments/runs/$run.json" ]; then
+              (cd experiments && uv run python -m eval.report "$run" | sed -n '/^| family/,/^```$/p')
+              echo
+              (cd experiments && uv run python -m eval.diff "$run" || true)
+              echo
+              echo "<details><summary>Full report (\`experiments/runs/$run.md\`)</summary>"; echo
+              (cd experiments && uv run python -m eval.report "$run" | sed -n '/^| item/,$p')
+              echo; echo "</details>"
+            else
+              echo "The run produced no report — see the job log."
+            fi
+            echo
+            echo "<sub>Baseline \`${base:-none}\` (experiments/thresholds.yaml). Thresholds decide the gate; the diff shows what moved.</sub>"
+          } > "$RUNNER_TEMP/gate.md"
+          cat "$RUNNER_TEMP/gate.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+
+      - name: comment on the PR
+        if: github.event_name == 'pull_request'
+        run: |
+          n="${{ github.event.pull_request.number }}"
+          gh pr comment "$n" --body-file "$RUNNER_TEMP/gate.md" --edit-last 2>/dev/null || gh pr comment "$n" --body-file "$RUNNER_TEMP/gate.md"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-${{ steps.p.outputs.run }}
+          path: experiments/runs/${{ steps.p.outputs.run }}.*
+          if-no-files-found: ignore
+
+      - name: gate
+        if: steps.eval.outcome != 'success'
+        run: |
+          echo "::error::evaluation run ${{ steps.p.outputs.run }} is below the thresholds (or did not run) — see the summary"
+          exit 1

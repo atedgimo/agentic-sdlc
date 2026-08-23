@@ -9,10 +9,15 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: "also run the deploy job for this ref on the VM runner (what a push to main does)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}   # never cancel a deploy of main half-way
 
 env:
   PYTHON_VERSION: "3.12"
@@ -80,6 +85,7 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: "experiments/uv.lock"
+          prune-cache: false   # two projects share the cache here; the post-job prune hung for 5 min on the first run
       - run: uv python install ${{ env.PYTHON_VERSION }}
       - run: cd orchestrator && uv sync --frozen
       - run: cd experiments && uv sync --frozen
@@ -110,3 +116,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: infra/scripts/secret-guard.sh
+
+  # ---- the deploy layer: only on main, only after every free job is green, on the runner inside the VM --------------
+  deploy:
+    name: deploy · VM (main)
+    needs: [python, board, eval-demo, charts, guard]
+    if: >-
+      (github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip deploy]'))
+      || (github.event_name == 'workflow_dispatch' && inputs.deploy)
+    runs-on: [self-hosted, asdlc-vm]
+    timeout-minutes: 45
+    concurrency:
+      group: asdlc-cluster      # shared with the eval gate: never restart the orchestrator under a running evaluation
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: image tag
+        id: tag
+        run: echo "tag=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+      - name: build (native arm64)
+        run: make ci-build IMAGE_TAG=${{ steps.tag.outputs.tag }}
+      - name: import into k3s
+        run: make ci-import IMAGE_TAG=${{ steps.tag.outputs.tag }}
+      - name: push to GHCR
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          make ci-push IMAGE_TAG=${{ steps.tag.outputs.tag }} GHCR=ghcr.io/${{ github.repository_owner }}
+      - name: deploy
+        run: make ci-deploy IMAGE_TAG=${{ steps.tag.outputs.tag }}
+      - name: smoke
+        run: make ci-smoke
+      - name: summary
+        run: |
+          { echo "## Deployed \`${{ steps.tag.outputs.tag }}\`"; echo
+            for n in orchestrator asdlc-ui; do echo "- $n: helm revision $(helm -n asdlc history $n --max 1 -o json | jq -r '.[0].revision')"; done
+            echo "- toolserver: $(kubectl -n kagent get deploy toolserver -o jsonpath='{.spec.template.spec.containers[0].image}')"
+            echo "- GHCR: ghcr.io/${{ github.repository_owner }}/asdlc-{toolserver,orchestrator,ui}:${{ steps.tag.outputs.tag }}"; } >> "$GITHUB_STEP_SUMMARY"
