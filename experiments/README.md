@@ -18,6 +18,7 @@ make eval-demo [FAMILY=…] [LIMIT=n]    # the whole harness for free: demo back
 make eval-datasets                     # YAML → Langfuse datasets (create-or-update by item id)
 make eval-run FAMILY=testing RUN=t-1   # one family on the cluster (≈ $0.10); FAMILY=all ≈ $1; TAG=regression; LIMIT=n; JUDGE=fake|none
 make eval-report [RUN=…]               # print a run's table; exit 1 below the thresholds (the CI gate's contract, step 12)
+make eval-diff B=<run> [A=<run>]       # what moved vs. the baseline (thresholds.yaml: baseline): families, items, regressions (step 12)
 ```
 
 **How a run works** (`eval/run.py`): each item becomes an orchestrator task — one Langfuse trace tagged `eval`,
