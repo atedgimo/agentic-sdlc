@@ -413,12 +413,12 @@ eval-install: ## uv sync the experiments project (langfuse, pyyaml, google-genai
 eval-datasets: ## Push experiments/datasets/*.yaml into Langfuse datasets asdlc/<family> (create-or-update by item id)
 	@cd experiments && set -a && . ../.env && set +a && LANGFUSE_BASE_URL="$${LANGFUSE_BASE_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300}" uv run python -m eval.datasets_sync
 
-eval-run: ## Run FAMILY=all|pdm|architect|techlead|coder|testing|e2e through the cluster (RUN=<name>, LIMIT=<n>, TAG=regression, JUDGE=vertex|fake|none); report in experiments/runs/
+eval-run: ## Run FAMILY=all|pdm|architect|techlead|coder|testing|e2e through the cluster (RUN=<name>, LIMIT=<n>, TAG=regression, JUDGE=vertex|fake|none, CONCURRENCY=<n>); report in experiments/runs/
 	@cd experiments && set -a && . ../.env && set +a && \
 	   ORCH_URL="http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084" \
 	   LANGFUSE_BASE_URL="$${LANGFUSE_BASE_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300}" \
 	   KUBE_CONTEXT=$(KUBE_CONTEXT) NS=$(NS) PYTHONUNBUFFERED=1 \
-	   uv run python -m eval.run --target cluster --family "$${FAMILY:-all}" $${RUN:+--run "$$RUN"} $${LIMIT:+--limit "$$LIMIT"} $${TAG:+--tag "$$TAG"} $${JUDGE:+--judge "$$JUDGE"}
+	   uv run python -m eval.run --target cluster --family "$${FAMILY:-all}" $${RUN:+--run "$$RUN"} $${LIMIT:+--limit "$$LIMIT"} $${TAG:+--tag "$$TAG"} $${JUDGE:+--judge "$$JUDGE"} $${CONCURRENCY:+--concurrency "$$CONCURRENCY"}
 
 eval-demo: ## The whole harness for free: demo backend + every family + the fake judge → experiments/runs/<run>.json
 	@FAMILY="$(FAMILY)" LIMIT="$(LIMIT)" RUN="$(RUN)" $(SCRIPTS)/eval-demo.sh
@@ -459,8 +459,8 @@ memory: ## Print the project notes the prompts carry (PROJECT=sample-project); a
 	 if [ -n "$(FORGET)" ]; then curl -s -m 10 -X DELETE "$$base/memory/$(FORGET)" | jq -c .; fi; \
 	 curl -s -m 10 "$$base/memory?project=$${PROJECT:-sample-project}" | jq -r '.notes[] | "\(.id)\t[\(.kind)]\t\(.note)\t(\(.source_task // "you"))"'
 
-git-smoke: ## Live: a code task on its own clone → accepted work pushed to asdlc/<id> → draft PR (REJECT=1: the first attempt is rejected and rolled back first) ≈ $0.02
-	@REJECT="$(REJECT)" GOAL="$(GOAL)" $(SCRIPTS)/git-smoke.sh
+git-smoke: ## Live: a code task on its own clone → accepted work pushed to asdlc/<id> → draft PR (REJECT=1: the first attempt is rejected and rolled back first; SMOKE_GOAL='…') ≈ $0.02
+	@REJECT="$(REJECT)" GOAL="$(SMOKE_GOAL)" $(SCRIPTS)/git-smoke.sh
 
 git-up: toolserver-test toolserver-redeploy toolserver-deploy repo-secret orch-test orch-redeploy orch-deploy testing-apply hitl-apply board-redeploy git-smoke ## Everything for step 11 after `make repo-create CONFIRM=yes` and the PAT in .env
 

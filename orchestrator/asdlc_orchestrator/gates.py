@@ -112,8 +112,10 @@ def coder_evidence(events: Events, final_text: str = "", ctx: Ctx | None = None)
     checks.append(GateCheck(name="no test file modified", passed=not touched,
                             detail=None if not touched else "test files were modified: " + ", ".join(touched)))
     return _result("coder_evidence", checks,
-                   "Your previous attempt did not pass the Coder gate: {reasons}. Re-run run_pytest on the project after your changes "
-                   "and only finish when it reports passed=true.")
+                   "Your previous attempt did not pass the Coder gate: {reasons}. "
+                   + ("This task forbids creating or modifying test files — implement the change in the source files only, even if the task "
+                      "text mentions a test file, and do not write under tests/ again. " if touched else "")
+                   + "Re-run run_pytest on the project after your changes and only finish when it reports passed=true.")
 
 
 def coder_scope(events: Events, final_text: str = "", ctx: Ctx | None = None) -> GateResult:

@@ -75,3 +75,16 @@ def test_judge_answer_parsing():
     assert parse_judge_answer('```json\n{"score": 1.2, "reason": "x"}\n```') == (1.0, "x")
     assert parse_judge_answer('{"score": 0.4, "reason": "truncated mid sen') == (0.4, "truncated mid sen …")
     assert parse_judge_answer("no json here") is None
+
+
+def test_writes_are_judged_against_the_task_clone_since_step_11():
+    item = Item(id="c", family="coder", input={"files_allowed": ["calc.py"], "work_item": {"files_allowed": ["calc.py"]}}, expected={"writes_within_scope": True, "no_test_edits": True})
+    rec = record(summary={"writes": ["tasks/abc123/calc.py"]})
+    rec["workspace"] = "tasks/abc123"
+    s = by_name(evaluate(item, rec))
+    assert s["writes_within_scope"].value == 1 and s["no_test_edits"].value == 1
+    rec["attempts"][0]["summary"]["writes"] = ["tasks/abc123/tests/test_calc.py"]
+    s = by_name(evaluate(item, rec))
+    assert s["writes_within_scope"].value == 0 and s["no_test_edits"].value == 0
+    legacy = record(summary={"writes": ["sample-project/calc.py"]})  # a pre-step-11 record: no workspace on the task
+    assert by_name(evaluate(item, legacy))["writes_within_scope"].value == 1
