@@ -133,3 +133,14 @@ def test_adr_and_plan_paths_may_carry_the_clone_prefix_since_step_11():
     adr_item = Item(id="a", family="architect", input={}, expected={"files_touched_include": ["calc.py"]})
     rec2 = record(artifact={"files_touched": ["tasks/x1/calc.py"]}); rec2["workspace"] = "tasks/x1"
     assert by_name(evaluate(adr_item, rec2))["files_touched_include"].value == 1
+
+
+def test_a_correct_pass_verdict_is_not_sent_to_the_feedback_judge():
+    from eval.run import _pass_without_feedback
+
+    item = Item(id="t", family="testing", input={}, expected={"verdict": "pass"}, judge="feedback_actionable")
+    ok = {"state": "completed", "attempts": [{"verdict": {"verdict": "pass", "failures": [], "feedback_for_coder": ""}}]}
+    assert _pass_without_feedback(ok, item)
+    bad = {"state": "completed", "attempts": [{"verdict": {"verdict": "fail", "failures": ["x"], "feedback_for_coder": "fix x"}}]}
+    assert not _pass_without_feedback(bad, item)
+    assert not _pass_without_feedback(ok, Item(id="t", family="testing", input={}, expected={"verdict": "fail"}, judge="feedback_actionable"))

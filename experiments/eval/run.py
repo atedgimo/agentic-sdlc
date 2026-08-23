@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .datasets import FAMILIES, Item, load_all
-from .evaluators import evaluate
+from .evaluators import Score, evaluate
 from .harness import Orchestrator
 from .judge import FakeJudge, Judge, VertexJudge
 from .report import write
@@ -45,6 +45,14 @@ async def run_item(orch: Orchestrator, item: Item, run: str, timeout: float) -> 
     return rec
 
 
+def _pass_without_feedback(task: dict[str, Any], item: Item) -> bool:
+    """The Testing agent passed the work as the item expected and (rightly) gave no feedback."""
+    a = (task.get("attempts") or [{}])[-1] or {}
+    v = a.get("verdict") or {}
+    return (str(item.expected.get("verdict", "")).lower() == "pass" and str(v.get("verdict", "")).lower() == "pass"
+            and not str(v.get("feedback_for_coder") or "").strip() and not v.get("failures"))
+
+
 async def score_all(orch: Orchestrator, judge: Judge | None, items: dict[str, Item], results: list[dict[str, Any]], concurrency: int) -> None:
     """Evaluators + judge over every finished record, after one per-trace cost fetch (Langfuse ingests with a lag)."""
     await asyncio.sleep(5)
@@ -60,8 +68,12 @@ async def score_all(orch: Orchestrator, judge: Judge | None, items: dict[str, It
         rec["usd"] = usd
         scores = evaluate(item, task, usd)
         if judge is not None and item.judge:
-            async with sem:
-                scores.append(await judge.score(item, task))
+            if item.judge == "feedback_actionable" and _pass_without_feedback(task, item):
+                # nothing to judge: a correct pass verdict has no feedback by design (the judge scored such items 0 once)
+                scores.append(Score("judge:feedback_actionable", 1.0, "pass verdict as expected, no feedback to grade", kind="judge"))
+            else:
+                async with sem:
+                    scores.append(await judge.score(item, task))
         rec["scores"] = [s.__dict__ for s in scores]
         rec["score"] = round(sum(s.value for s in scores) / len(scores), 3) if scores else None
 
