@@ -923,8 +923,19 @@ What was built:
   eval-demo (43 items, informational thresholds), charts render, guard clean — ≈ 5 min, all green.
 - Runner `asdlc-vm` online (actions-runner 2.336.0, docker 29.7.2, helm 3.21, uv 0.12.5, gh 2.98) after one
   `make runner-install CONFIRM=yes` (≈ 6 min, the docker install dominates).
-- Deploy job (dispatched on the branch with `deploy=true`): LIVE_DEPLOY_RESULT
-- Eval gate: LIVE_GATE_RESULT
+- Deploy job (dispatched on the branch with `deploy=true`, ≈ 4 min on the VM): three native arm64 builds, imported into k3s,
+  pushed to `ghcr.io/atedgimo/asdlc-{toolserver,orchestrator,ui}:sha-0a287ad` (+ `:main`), `helm upgrade` → orchestrator
+  revision 11, ui rolled, ToolServer rolled, agents Ready; the smoke's workspace probe hit the ToolServer mid-roll on the
+  first run (now retried for up to 80 s), green once settled.
+- Eval gate on PR #1 (three runs, one comment updated in place, ≈ $0.05 each, ≈ 3 min on the VM):
+  1. the comment lost the threshold lines (a `sed` range ended at the opening fence) and the verdict was a FAIL on a
+     1-item family mean — partial runs are now judged item by item against the baseline, full runs by the thresholds;
+  2. **the gate's first real catch**: `techlead/techlead-no-scope-drift` — `files_within_adr` flipped 1 → 0 (judge 0.4):
+     since step 11 the project line told agents "every path starts with `tasks/<id>/`", so the Tech Lead wrote
+     `files_allowed: tasks/<id>/calc.py` against an ADR that says `calc.py`. The diff's new "check flipped" rule named it
+     (the item's mean had hidden it behind a rising judge score). Fixed in the prompt (tool paths vs document paths) and in
+     the evaluators (clone prefix stripped);
+  3. **PASS — no regressions** (`pr-1-d442d13`: pdm 1.0/1.0, architect 1.0/1.0, techlead 1.0/0.70, coder 1.0, testing 1.0/1.0).
 
 ### Step-12 traps
 
@@ -939,6 +950,14 @@ What was built:
   (`lib.sh` defaults it to `asdlc` only when unset).
 - A deploy restarts the orchestrator; the engine recovers interrupted attempts, and the `asdlc-cluster` concurrency group
   keeps deploys and evaluations apart. The workflow-level `cancel-in-progress` is off for `main`.
+- A workflow-level concurrency group keyed on the ref alone let a doc push **cancel a dispatched deploy** of the same
+  branch half-way through its build — the group is now `ci-<event>-<ref>`, and only pushes supersede pushes.
+- A family threshold over the 1–2 items of a regression subset is statistics of one: a single Tech Lead item at 0.8 failed
+  `techlead code ≥ 0.85` although nothing had regressed. Thresholds are for full runs; partial runs use the item diff.
+- `bash -e` and `x="$(cmd)"; rc=$?`: the assignment's status is the substitution's, so a non-zero diff exit killed the step —
+  `rc=0; x="$(cmd)" || rc=$?`.
+- A GitHub expression inside a `run:` string that yields back-ticks gets command-substituted by the shell (`, tag \`regression\``
+  became `, tag `) — pass values through `env:` and `printf`.
 - The self-hosted job queue: with the VM off, self-hosted jobs wait up to 24 h and then fail — the PR still shows the cloud
   jobs; `make runner-status` says offline.
 
