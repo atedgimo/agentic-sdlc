@@ -53,6 +53,16 @@ def make_pipeline(approval: bool = True) -> Pipeline:
     )
 
 
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The suite must not depend on the developer's shell: a sourced .env (TARGET_REPO, Langfuse keys, WORKSPACE_API_URL…)
+    would turn fakes into real clients. Tests that need one of these set it themselves."""
+    for k in ("TARGET_REPO", "TARGET_BASE", "WORKSPACE_API_URL", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL",
+              "LANGFUSE_PUBLIC_URL", "LANGFUSE_PROJECT", "LANGFUSE_PROJECT_ID", "PGHOST", "STATE_PATH", "PIPELINE_PATH", "DEMO_COST",
+              "DEMO_CLUSTER", "DEMO_DELAY", "DEMO_TESTING_FAIL_FIRST", "DEMO_TOOL_APPROVAL", "SSE_DROP_EVERY", "CODER_MODEL"):
+        monkeypatch.delenv(k, raising=False)
+
+
 @pytest.fixture
 def pipeline() -> Pipeline:
     return make_pipeline()
