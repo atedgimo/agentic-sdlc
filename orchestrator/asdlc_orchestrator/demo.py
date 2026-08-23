@@ -15,6 +15,7 @@ DEMO_COST (cost ticker value, default 0.0421).
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import uuid
@@ -29,6 +30,7 @@ from .app import create_app
 from .registry import Pipeline, load_pipeline
 from .service import Orchestrator
 from .store import MemoryRepository
+from .workspace import FakeWorkspace
 
 Progress = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -49,6 +51,15 @@ class DemoRouter:
         return DemoClient(self, url.rstrip("/").rsplit("/", 1)[-1])
 
     def result_for(self, agent: str, text: str) -> dict[str, Any]:
+        # step 11: the canned results name `sample-project/…`; the task's project directory is its clone (tasks/<id>)
+        m = re.search(r"Project directory: (\S+)", text)
+        project = m.group(1) if m else "sample-project"
+        result = self._result_for(agent, text)
+        if project != "sample-project":
+            result = json.loads(json.dumps(result).replace('"sample-project/', f'"{project}/').replace('"sample-project"', f'"{project}"'))
+        return result
+
+    def _result_for(self, agent: str, text: str) -> dict[str, Any]:
         if agent == "pdm":
             return artifact_result("spec")
         if agent == "architect":
@@ -131,9 +142,11 @@ def build_demo_app(delay: float | None = None, testing_fail_first: bool | None =
     if not tracing.configured():  # no Langfuse in the demo: still mint trace ids so "View trace" links render
         tracing.current_trace_id = lambda: uuid.uuid4().hex  # type: ignore[assignment]
     router = DemoRouter(delay, fail_first, tool_approval)
-    orch = Orchestrator(MemoryRepository(), pipeline or load_pipeline(), client_factory=router.client, retry_backoff=0.0)
+    workspace = FakeWorkspace()  # step 11: per-task clones, pushes and PRs are recorded in memory (links render, nothing leaves the host)
+    orch = Orchestrator(MemoryRepository(), pipeline or load_pipeline(), client_factory=router.client, retry_backoff=0.0, workspace=workspace)
     app = create_app(orch)
     app.state.demo_router = router
+    app.state.demo_workspace = workspace
     return app
 
 

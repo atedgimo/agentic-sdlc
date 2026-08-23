@@ -1,22 +1,27 @@
-// Agents & tool permissions: the five Agent CRDs, their models, and exactly what the Coder's tools reach and which stop for a human.
-import { useEffect, useState } from "react"
+// Agents & tool permissions: the five Agent CRDs, their models, exactly what the Coder's tools reach and which stop for a human —
+// and, since step 11, the project memory the prompts carry (notes the orchestrator learned on the target repository).
+import { useEffect, useState, type FormEvent } from "react"
 import { useStats } from "@/components/fleet/StatBand"
-import { Card, Empty, Stat, Tag } from "@/components/shell/Primitives"
+import { Btn, Card, Empty, Stat, Tag } from "@/components/shell/Primitives"
 import { TopBar } from "@/components/shell/TopBar"
-import { getAgents } from "@/lib/api"
-import { agentLabel } from "@/lib/model"
+import { addNote, deleteNote, getAgents, getMemory } from "@/lib/api"
+import { agentLabel, shortId } from "@/lib/model"
 import { useApp } from "@/lib/store"
-import type { AgentsView, ClusterAgent, StepDef } from "@/lib/types"
+import type { AgentsView, ClusterAgent, ProjectNote, StepDef } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const REACH: Record<string, string> = {
-  list_files: "/workspace/<project> · names only",
-  read_file: "/workspace/<project> · any file",
-  write_file: "/workspace/<project> · judged against files_allowed after the attempt",
-  run_pytest: "/workspace/<project> · pytest, 120s timeout",
-  git_commit: "the project's git repository · stage + commit",
+  list_files: "/workspace/tasks/<task-id> (the task's clone) · names only",
+  read_file: "/workspace/tasks/<task-id> · any file",
+  write_file: "/workspace/tasks/<task-id> · judged against files_allowed after the attempt; a rejected attempt is rolled back",
+  run_pytest: "/workspace/tasks/<task-id> · pytest, 120s timeout",
+  git_commit: "the task's clone · stage + commit (local — the orchestrator pushes accepted work)",
+  git_diff: "the task's clone · read-only diff against the accepted commit",
+  git_log: "the task's clone · read-only commit list",
 }
 const REPO = "https://github.com/atedgimo/agentic-sdlc/tree/main/agents"
+const PROJECT = "sample-project"
+const KIND_WORD: Record<ProjectNote["kind"], string> = { reviewer: "reviewer", pitfall: "pitfall", convention: "convention", history: "landed", manual: "manual" }
 
 function stepOf(agent: string, pipelines: Record<string, StepDef[]> | undefined): StepDef | undefined {
   for (const steps of Object.values(pipelines ?? {})) {
@@ -26,8 +31,76 @@ function stepOf(agent: string, pipelines: Record<string, StepDef[]> | undefined)
   return undefined
 }
 
+function ProjectMemory({ repo }: { repo: string | null | undefined }) {
+  const [notes, setNotes] = useState<ProjectNote[] | null>(null)
+  const [text, setText] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => getMemory(PROJECT).then((m) => setNotes(m.notes)).catch((e) => setError(e instanceof Error ? e.message : String(e)))
+  useEffect(() => {
+    load()
+  }, [])
+  const add = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!text.trim()) return
+    setBusy(true)
+    try {
+      await addNote(PROJECT, text.trim())
+      setText("")
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const forget = async (id: number) => {
+    try {
+      await deleteNote(id)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+  return (
+    <section data-testid="memory" className="flex flex-col gap-[8.4px]">
+      <span className="label">Project memory · {repo ?? PROJECT} · {notes ? `${notes.length} active note${notes.length === 1 ? "" : "s"}` : "…"}</span>
+      <p className="max-w-[640px] text-[12px] leading-[1.55] text-neutral-300">
+        What the orchestrator learned on this repository: a reviewer's request, a gate failure the next attempt fixed, an accepted ADR's decision, what a finished strip added. The newest ten go into every agent prompt as <code className="font-mono">Project notes</code>; evaluation runs neither read nor write them. kagent's Memory CRD only speaks Pinecone, so these live in the orchestrator's own table.
+      </p>
+      {error && <Empty>Memory unavailable: {error}</Empty>}
+      {notes && notes.length === 0 && <Empty>No notes yet — they appear as strips complete, reviewers comment and gates teach.</Empty>}
+      {notes?.map((n) => (
+        <div key={n.id} data-testid={`note-${n.id}`} className="flex items-start gap-[8.4px] rounded-[8px] border border-neutral-800 bg-surface px-[11.2px] py-[6px]">
+          <Tag kind={n.kind === "pitfall" ? "fail" : n.kind === "manual" ? "outline" : "accent"}>{KIND_WORD[n.kind] ?? n.kind}</Tag>
+          <span className="min-w-0 flex-1 text-[12.5px] leading-[1.5]">{n.note}</span>
+          <span className="shrink-0 font-mono text-[11px] text-neutral-500" title={n.at}>
+            {n.source_task ? `${shortId(n.source_task)}${n.source_step ? ` · ${n.source_step}` : ""}` : "you"}
+          </span>
+          <button type="button" aria-label="Retire note" title="Retire this note (it stops reaching the prompts)" onClick={() => forget(n.id)} className="shrink-0 rounded-[6px] px-[6px] font-mono text-[12px] text-neutral-500 hover:bg-neutral-900 hover:text-neutral-200">
+            ×
+          </button>
+        </div>
+      ))}
+      <form onSubmit={add} className="flex items-center gap-[8.4px]">
+        <input
+          data-testid="note-input"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={300}
+          placeholder="A note every agent should know about this repository…"
+          className="min-w-0 flex-1 rounded-[8px] border border-neutral-700 bg-surface px-[10px] py-[6px] text-[12.5px] text-neutral-100 outline-none placeholder:text-neutral-600 focus:border-accent-600"
+        />
+        <Btn type="submit" data-testid="note-add" disabled={busy || !text.trim()}>
+          Add note
+        </Btn>
+      </form>
+    </section>
+  )
+}
+
 export function Agents() {
-  const { config } = useApp()
+  const { config, tasks } = useApp()
   const [view, setView] = useState<AgentsView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string>("coder")
@@ -42,6 +115,7 @@ export function Agents() {
   const step = stepOf(selected, config?.pipelines)
   const calls = new Map((view?.tool_calls_today ?? []).map((t) => [t.tool, t.count]))
   const gateRate = stats?.gate_pass_rate == null ? "—" : `${Math.round(stats.gate_pass_rate * 100)}`
+  const rollbacks = tasks.reduce((n, t) => n + (t.rollbacks?.length ?? 0), 0)
   const summary = `${declared.length} Agent CRDs · ${cluster?.mcp_servers.length ?? "?"} MCPServer${cluster && cluster.mcp_servers.length !== 1 ? "s" : ""} · ${cluster?.model_configs.length ?? "?"} ModelConfigs`
   return (
     <>
@@ -131,14 +205,15 @@ export function Agents() {
               <p className="font-mono text-[11.5px] text-neutral-500">{agent ? "This agent has no tools — LLM + prompt only." : "Tool list needs the cluster view."}</p>
             )}
             <p className="max-w-[640px] text-[12px] leading-[1.55] text-neutral-300">
-              Approval here is kagent's permission model, not a prompt instruction — a tool listed under <code className="font-mono">requireApproval</code> pauses the run (A2A <code className="font-mono">input-required</code>) until a decision in Clearance resumes it. Out-of-scope writes are judged by the deterministic gate after the attempt; refusing them in the ToolServer before the model sees a result is the git-backed workspace step.
+              Approval here is kagent's permission model, not a prompt instruction — a tool listed under <code className="font-mono">requireApproval</code> pauses the run (A2A <code className="font-mono">input-required</code>) until a decision in Clearance resumes it. Out-of-scope writes are judged by the deterministic gate after the attempt; a rejected attempt is rolled back — the task's clone is reset to the last accepted commit, so nothing it wrote reaches the branch{config?.git?.repo ? ` on ${config.git.repo}` : ""}.
             </p>
           </section>
           <div className="flex gap-[16.8px]">
-            <Stat label="Refused writes (7d)" value="—" detail="not tracked yet — the ToolServer does not refuse writes before step 11" />
+            <Stat label="Rolled-back attempts" value={rollbacks} detail={rollbacks ? "gate-rejected attempts whose writes were discarded" : "no attempt has been rejected on the board yet"} testId="stat-rollbacks" />
             <Stat label="Approvals waiting" value={stats?.tool_asks ?? "—"} detail={stats?.tool_asks ? "gated tool calls waiting in Clearance" : "no gated tool call waiting"} />
             <Stat label="Gate pass rate" value={gateRate} unit={stats?.gate_pass_rate == null ? undefined : "%"} detail={`last ${stats?.gated_attempts ?? 0} gated attempts`} />
           </div>
+          <ProjectMemory repo={config?.git?.repo} />
           <p className="mt-auto font-mono text-[11.5px] text-neutral-500">Changes land through infra/ — this page reflects the cluster, it does not edit it.</p>
         </main>
       </div>

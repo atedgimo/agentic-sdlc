@@ -214,7 +214,7 @@ async def test_audit_and_stats_and_cost_endpoints():
             st = (await c.get("/stats")).json()
             assert st["done_today"] == 1 and st["gate_pass_rate"] is not None and st["strips"] == 1
             au = (await c.get("/audit?limit=3")).json()
-            assert len(au["events"]) == 3 and au["next_before"] is not None and au["events"][0]["kind"] == "done"
+            assert len(au["events"]) == 3 and au["next_before"] is not None and au["events"][0]["kind"] == "pr"  # step 11: done → memory → pr
             first = (await c.get("/audit?kinds=filed")).json()["events"]
             assert len(first) == 1 and first[0]["actor"] == "you" and "feature request from the ui" in first[0]["text"]
             assert (await c.get("/audit?q=testing_verdict%20failed")).json()["events"]

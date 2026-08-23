@@ -87,6 +87,10 @@ class TaskSpec(BaseModel):
     auto_approve: bool = Field(default=False, description="Skip human approvals (demos, tests, CI)")
     unattended: bool = Field(default=False, description="Also answer gated tool calls automatically (evaluations, CI)")
     eval: EvalSpec | None = Field(default=None, description="Step 10: evaluate one step on given inputs (pipeline 'eval')")
+    # Step 11: the git-backed workspace and the project memory
+    git: Literal["remote", "local"] = Field(default="remote", description="remote: push accepted work to the target repository and open a draft PR on completion; local: commits stay in the task's clone (evaluations)")
+    memory: bool = Field(default=True, description="inject the project's notes into the prompts and learn from this task (off for evaluations)")
+    setup: dict[str, str] = Field(default_factory=dict, description="files (clone-relative path → content) written and committed on the fresh clone before the first step")
 
     @model_validator(mode="after")
     def _derive(self) -> "TaskSpec":
@@ -98,6 +102,8 @@ class TaskSpec(BaseModel):
             self.pipeline = "eval"
             self.auto_approve = True
             self.unattended = True
+            self.git = "local"
+            self.memory = False
             if not self.goal:
                 self.goal = f"eval {self.eval.dataset or ''}/{self.eval.item or self.eval.step}".strip("/ ")
         if not self.goal or not self.goal.strip():
@@ -247,10 +253,25 @@ class Task(BaseModel):
     escalation: dict[str, Any] | None = None
     trace_id: str | None = None
     trace_span_id: str | None = None  # root observation of the task's Langfuse trace (attempts attach to it)
+    # Step 11: the task's own clone of the target repository (None = the shared <project> directory, pre-step-11)
+    workspace: str | None = None        # clone directory relative to the workspace root, e.g. tasks/<id>
+    repo: str | None = None             # owner/name
+    branch: str | None = None           # asdlc/<id>
+    workspace_head: str | None = None   # the last ACCEPTED commit — a failed gate resets the clone to it
+    workspace_base: str | None = None   # the accepted commit a step's first attempt started from — Testing diffs against it
+    branch_url: str | None = None
+    pr_url: str | None = None
+    pr_number: int | None = None
+    rollbacks: list[dict[str, Any]] = Field(default_factory=list)  # {attempt_n, step, to, from, writes, commits, at}
+    workspace_removed: bool = False     # the clone was garbage-collected (the remote branch stays)
 
     @property
     def last_attempt(self) -> Attempt | None:
         return self.attempts[-1] if self.attempts else None
+
+    def project_dir(self) -> str:
+        """Where the agents work: the task's clone (step 11) or the shared project directory."""
+        return self.workspace or self.spec.project
 
     def work_item(self) -> dict[str, Any] | None:
         """The plan task the engine is currently on (feature pipeline), else None."""

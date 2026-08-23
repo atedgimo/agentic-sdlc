@@ -1,4 +1,4 @@
-import type { AgentsView, AuditEvent, Config, CostStrips, CostSummary, DecisionKind, Stats, Task } from "./types"
+import type { AgentsView, AuditEvent, Config, CostStrips, CostSummary, DecisionKind, ProjectNote, Stats, Task } from "./types"
 
 // Everything goes through /api — Vite proxies it in development, nginx in the cluster.
 const BASE = "/api"
@@ -71,6 +71,12 @@ export interface NewFeature {
 
 export const submitFeature = (f: NewFeature) =>
   request<{ id: string; state: string; pipeline: string }>("/features", { method: "POST", body: JSON.stringify({ ...f, source: "ui" }) })
+
+// step 11: project memory
+export const getMemory = (project: string) => request<{ project: string | null; notes: ProjectNote[]; kinds: string[] }>(`/memory?project=${encodeURIComponent(project)}`)
+export const addNote = (project: string, note: string, kind = "manual") =>
+  request<ProjectNote>("/memory", { method: "POST", body: JSON.stringify({ project, note, kind }) })
+export const deleteNote = (id: number) => request<{ id: number; active: boolean }>(`/memory/${id}`, { method: "DELETE" })
 
 export function localMidnightIso(now = new Date()): string {
   const d = new Date(now)

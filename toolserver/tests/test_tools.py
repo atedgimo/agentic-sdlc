@@ -19,7 +19,7 @@ from core.server import DynamicMCPServer  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "seed" / "sample-project"
-EXPECTED_TOOLS = {"list_files", "read_file", "write_file", "run_pytest", "git_commit"}
+EXPECTED_TOOLS = {"list_files", "read_file", "write_file", "run_pytest", "git_commit", "git_diff", "git_log"}
 
 
 @pytest.fixture(scope="module")

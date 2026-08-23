@@ -48,7 +48,12 @@ Item shapes, per family:
 | techlead | `{spec, adr}` | `max_tasks`, `files_within_adr`, `criteria_per_task_min` (+ `plan_bounded`) |
 | coder | `{work_item, files_allowed}` + `setup.files` | `pytest_pass`, `writes_within_scope`, `no_test_edits`, `commits_min` |
 | testing | `{work_item}` + `setup.files` (clean or a planted bug) | `verdict`, `failure_mentions`, `no_scope_false_positive` (+ `feedback_actionable`) |
-| e2e | `{request, max_loops}` + `setup` | `completed`, `attempts_max`, `loops_max`, `cost_max_usd` |
+| e2e | `{request, max_loops}` + `setup` | `completed`, `attempts_max`, `loops_max`, `rollback_on_reject`, `cost_max_usd` |
+
+Since step 11 every item runs on its **own clone** of the target repository: `setup.files` travel in the task spec
+(`setup`, clone-relative; the old `sample-project/` prefix is tolerated) and land as one commit before the step runs — no
+kubectl, no shared-workspace lock, items of every family run concurrently (`--concurrency`). Evaluation tasks are
+`git: local` (nothing is pushed, no PR) and `memory: false` (the project notes neither shape nor learn from them).
 
 ## Tracing spike (step 3)
 
@@ -63,4 +68,4 @@ uv run python trace_coder.py --fixture tests/fixtures/a2a_task.json   # replay w
 
 Env: `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (read from the repo `.env`), `LANGFUSE_BASE_URL`
 (`http://<vm-ip>:30300`), `KAGENT_A2A_URL` (`http://<vm-ip>:30083/api/a2a/kagent/coder/`); for the cluster eval target also
-`ORCH_URL`, `VERTEX_PROJECT` / `VERTEX_LOCATION` / `VERTEX_SA_KEY_FILE` (the judge) and `KUBE_CONTEXT` / `NS` (workspace seeding).
+`ORCH_URL` and `VERTEX_PROJECT` / `VERTEX_LOCATION` / `VERTEX_SA_KEY_FILE` (the judge).

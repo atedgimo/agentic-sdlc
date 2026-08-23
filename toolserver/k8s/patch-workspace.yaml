@@ -1,7 +1,9 @@
 # Strategic-merge patch over the kmcp-generated base/mcpserver.yaml.
 # Everything kmcp cannot know about our setup lives here:
 #   * imagePullPolicy Never  — the image is loaded into the node (make toolserver-load), no registry
-#   * the workspace PVC      — the tools' one allowed directory
+#   * the workspace PVC      — the tools' one allowed directory (per-task clones under /workspace/tasks since step 11)
+#   * the GitHub Secret      — step 11: token + target repo for clone / push / pull requests, mounted as files
+#                              (Secret kagent/asdlc-target-repo from `make repo-secret`; optional so the pod starts without it)
 #   * env                    — workspace path + git identity for git_commit
 #   * resources              — LLM-written code runs here; keep it bounded
 apiVersion: kagent.dev/v1alpha1
@@ -16,6 +18,8 @@ spec:
       WORKSPACE: /workspace
       GIT_AUTHOR_NAME: asdlc-coder
       GIT_AUTHOR_EMAIL: coder@asdlc.local
+      GITHUB_TOKEN_FILE: /etc/asdlc/github/token
+      TARGET_REPO_FILE: /etc/asdlc/github/repo
       PYTHONDONTWRITEBYTECODE: "1"
     resources:
       requests: { cpu: 100m, memory: 128Mi }
@@ -24,6 +28,13 @@ spec:
       - name: workspace
         persistentVolumeClaim:
           claimName: coder-workspace
+      - name: github
+        secret:
+          secretName: asdlc-target-repo
+          optional: true
     volumeMounts:
       - name: workspace
         mountPath: /workspace
+      - name: github
+        mountPath: /etc/asdlc/github
+        readOnly: true

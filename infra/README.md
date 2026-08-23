@@ -747,6 +747,110 @@ when a change earns it. `make eval-report RUN=baseline-1` → PASS at these valu
 - Gemini 2.5 flash occasionally writes a tool call as text on large JSON arguments ("Malformed function call"); kagent
   marks the task `failed`. The engine retries such a run once (like a rate limit) instead of failing the attempt.
 
+## Step 11 — git-backed workspace: your own target repository, per-task clones, rollback of rejected attempts, draft PRs — and a local project memory
+
+Until step 10 every agent worked in one shared directory on the ToolServer's PVC (`/workspace/sample-project`), `git_commit`
+stayed local, and a rejected attempt's files survived into the next one (the baseline-1 e2e escalation). Step 11 moves the
+work onto the user's **own GitHub repository** — `atedgimo/asdlc-sample-calc`, private, seeded with the sample calculator
+by `make repo-create CONFIRM=yes`; never this monorepo — one clone per task, and only gate-accepted work ever leaves the VM:
+
+```
+task filed  ──► ToolServer POST /workspace/tasks/<id>    clone <repo>@main → /workspace/tasks/<id>, branch asdlc/<id>
+                                                          (+ the task's `setup` files committed — evaluation items)
+agents work ──► the same MCP tools; "Project directory: tasks/<id>" is the only prefix they see; git_commit stays local
+gate PASSES ──► POST …/accept   commit whatever the agents left, push the branch (fast-forward only) → task.workspace_head
+gate FAILS  ──► POST …/reset    git reset --hard <workspace_head> && git clean -fd → the rejected attempt leaves no trace
+verify      ──► Testing calls git_diff(path, base=<state accepted before the Coder's attempts>) — scope from git, not prose
+completed   ──► POST …/pr       draft PR asdlc/<id> → main (spec, work items, every attempt, the trace link) → task.pr_url
+later       ──► make workspace-gc   removes the clones of finished tasks untouched for 24 h (the remote branches stay)
+```
+
+What moved where:
+
+- **ToolServer** (`toolserver/src/core/repo.py`, `workspace_api.py`): the lifecycle routes above live next to `/mcp` on the
+  same FastMCP app (`custom_route`), so the orchestrator uses the Service the agents already use. Two new read-only tools
+  for the Testing agent, `git_diff(path, base)` and `git_log(path, n)`. The GitHub token is a Secret mounted as files
+  (`/etc/asdlc/github/{token,repo}`, `make repo-secret`) and reaches git per command as an `http.<host>/.extraheader`
+  config — never in a remote URL, `.git/config` or an error message; a fine-grained PAT scoped to the one repository.
+- **Orchestrator**: `Task.workspace / repo / branch / workspace_head / workspace_base / branch_url / pr_url / pr_number /
+  rollbacks`; `TaskSpec.git` (`remote` pushes + PR, `local` keeps commits in the clone — evaluations), `TaskSpec.setup`
+  (files committed on the fresh clone), `TaskSpec.memory`. `WorkspaceClient` (`WORKSPACE_API_URL`, chart value
+  `workspace.apiUrl`; empty = the pre-step-11 shared directory, `NullWorkspace`). Engine hooks in `_finish_attempt`:
+  `_accept` after a passed gate (the attempt **fails** if the workspace refuses — never a silent dirty tree), `_rollback`
+  after a failed gate that wrote or committed anything, `_complete` → the draft PR (a refused PR keeps the task completed:
+  the branch is pushed and the board shows it). `POST /workspace/gc?hours=`, `GET /workspace` (health), `/config.git`.
+- **Testing agent**: `toolNames` + `git_diff`, `git_log`; the verify prompt names the base commit.
+- **Evaluation**: items' `setup.files` travel in the spec and land as one commit on the fresh clone — no kubectl, no
+  workspace lock; coder / testing / e2e items run concurrently; `git: local`, `memory: false`; a new e2e evaluator
+  `rollback_on_reject` checks that every gate-rejected attempt that wrote something was rolled back.
+- **Board**: branch and PR links on Clearance, Triage and Strips (`GitLinks`), `asdlc/<id> · PR #n` in the fleet row and
+  the strip header; the Agents page shows the Testing agent's git tools, a "Rolled-back attempts" stat and the project
+  memory panel.
+
+### Project memory (local)
+
+kagent ships a `Memory` CRD, but in 0.9.12 `spec.provider` only knows `Pinecone` — no local provider. So the notes live in
+the orchestrator's Postgres (`project_memory`: project, kind, note, source task/step, active) and are written
+**deterministically** from what happened, never by an LLM summary:
+
+| kind | written when | example |
+|---|---|---|
+| `reviewer` | a human sends a step back (`changes`) or retries with a note | `plan: keep sqrt in calc.py, do not add a module` |
+| `pitfall` | a step fails its gate and the next attempt of that step passes | `implement: files outside the task's allowed scope were written: tests/test_calc.py (allowed: …)` |
+| `convention` | an ADR is accepted | `ADR Implement power and sqrt in calc.py: Use the math module … — files: calc.py, tests/test_power.py` |
+| `history` | a strip completes | `Add power and sqrt: power(base: float, exponent: float) -> float, sqrt(x: float) -> float in calc.py, …` |
+| `manual` | typed on the Agents page / `make memory NOTE='…'` | anything the agents should know about the repository |
+
+The newest ten active notes go into **every** agent prompt as "Project notes (learned on this repository earlier)";
+duplicates collapse, 50 active per project (the oldest retire), `DELETE /memory/{id}` retires one. Evaluation tasks
+neither read nor write them, so dataset scores stay comparable. API: `GET /memory?project=`, `POST /memory`,
+`DELETE /memory/{id}`; `make memory [NOTE='…'] [FORGET=<id>]`.
+
+### Setting it up
+
+```
+make repo-create CONFIRM=yes     # gh: private atedgimo/asdlc-sample-calc, main = the sample calculator (idempotent)
+#   → create a fine-grained PAT for that repo (Contents rw · Pull requests rw · Metadata r)
+#     https://github.com/settings/personal-access-tokens/new  →  .env: GITHUB_TARGET_TOKEN=…  TARGET_REPO=…
+make repo-secret                 # Secret kagent/asdlc-target-repo (token + repo) + ToolServer restart
+make workspace-health            # {"reachable": true, "token": true, …}
+make toolserver-redeploy orch-redeploy orch-deploy testing-apply hitl-apply board-redeploy   # or: make git-up
+make git-smoke                   # a code task: clone → accepted work pushed → draft PR  (REJECT=1: first attempt rolled back)
+make workspace-clones · make workspace-gc HOURS=24 · make memory
+```
+
+### Step-11 baseline (2026-08-23)
+
+- Unit: ToolServer 30 tests (the workspace API against a local bare repository + an httpx mock of the GitHub API — clone,
+  apply, accept/push, the rejected commit never reaching the remote after a reset, get-or-create PR, the token never in a
+  git argument), orchestrator 115 (push only after a passed gate, reset after a failed one, eval local-only, a refused
+  workspace fails the attempt, memory writers / injection / API / JSON snapshot, gc), experiments 13, board 11 Playwright
+  tests (branch + PR links on a completed strip, the memory panel).
+- Cluster: ToolServer, orchestrator (`"workspace": true` in `/healthz`), UI and both agents redeployed; the Testing agent
+  is Ready with `git_diff` / `git_log`; the in-cluster workspace API exercised against a public repository
+  (`octocat/Hello-World`: clone → apply commit → status → reset → accept → delete → health reachable). The target
+  repository exists and `main` carries the seed.
+- Pending the user's PAT (`make repo-secret`): `make git-smoke` — the first push and draft PR on `asdlc-sample-calc`,
+  then `make eval-run FAMILY=coder` with eight concurrent clones.
+
+### Step-11 traps
+
+- `git clone --single-branch` narrows `remote.origin.fetch` to the base branch, so `push -u` records no usable upstream
+  and `status` reported the branch as never pushed — widen the refspec right after cloning.
+- The canned demo agents wrote `sample-project/…`; with clones the prefix is `tasks/<id>`, and a write to the old shared
+  directory is now a scope violation (correctly). The demo retargets its canned paths from the prompt's
+  `Project directory:` line; the gate tests build their writes from the task id.
+- `kubectl exec` without `-i` swallows a heredoc: `python -` runs an empty script and prints nothing.
+- One Starlette handler per path with `methods=[GET, POST, DELETE]`; git runs in a thread (`run_in_threadpool`) and a
+  per-task `asyncio.Lock` keeps two calls off the same clone.
+- The Secret volume is `optional: true` so the ToolServer starts before `make repo-secret`; the token is read from the
+  file on every call, so a rotated Secret needs no restart (kubelet syncs it within a minute).
+- `git_diff` lists untracked files by name only — `git add -N` would mutate the index the Coder commits from.
+- A Testing rejection does not reset anything (Testing writes nothing): the Coder's accepted commit stays and the next
+  attempt builds on it with the feedback; only gate-rejected attempts that wrote or committed are rolled back.
+- The accepted state is pushed when the **gate** passes, before the human approves; a "changes" decision re-runs the step
+  on top of it (documented, not hidden).
+
 ## Troubleshooting
 
 **VM IP changed after a restart** → `make kubeconfig` rewrites the context. If kubectl then fails

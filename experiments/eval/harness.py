@@ -1,11 +1,12 @@
-"""The orchestrator is the harness: every item becomes a task (one Langfuse trace) and the task record is the evidence."""
+"""The orchestrator is the harness: every item becomes a task (one Langfuse trace) and the task record is the evidence.
+
+Step 11: an item's `setup.files` travel in the task spec (`setup`) and land as a commit on the task's own fresh clone
+of the target repository — no shared workspace, no kubectl, items of every family run concurrently. Evaluation tasks
+never push or open pull requests (`git: local`) and run without project memory."""
 
 from __future__ import annotations
 
 import asyncio
-import json
-import os
-import subprocess
 import time
 from typing import Any
 
@@ -16,10 +17,15 @@ from .datasets import Item
 TERMINAL = {"completed", "failed", "cancelled", "escalated"}
 
 
+def setup_files(item: Item) -> dict[str, str]:
+    return dict(((item.setup or {}).get("files") or {}))
+
+
 def task_spec(item: Item, run: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
     """(route, query, body) for the orchestrator."""
     ev = {"dataset": item.family, "item": item.id, "run": run}
     inp = item.input
+    files = setup_files(item)
     if item.family == "pdm":
         return "/tasks", {}, {"request": {**inp, "source": "api"}, "eval": {**ev, "step": "spec"}}
     if item.family == "architect":
@@ -37,13 +43,14 @@ def task_spec(item: Item, run: str) -> tuple[str, dict[str, Any], dict[str, Any]
             artifacts["spec"] = inp["spec"]
         if inp.get("adr"):
             artifacts["adr"] = inp["adr"]
-        return "/tasks", {}, {"goal": wi.get("title", item.id), "project": inp.get("project", "sample-project"),
+        return "/tasks", {}, {"goal": wi.get("title", item.id), "project": inp.get("project", "sample-project"), "setup": files,
                               "eval": {**ev, "step": "implement" if item.family == "coder" else "verify", "artifacts": artifacts, "work_item": 0}}
     if item.family == "e2e":
-        q: dict[str, Any] = {"auto_approve": "true", "unattended": "true"}
+        body: dict[str, Any] = {"request": {**inp["request"], "source": "api"}, "auto_approve": True, "unattended": True,
+                                "git": "local", "memory": False, "setup": files}
         if inp.get("max_loops") is not None:
-            q["max_loops"] = str(inp["max_loops"])
-        return "/features", q, {**inp["request"], "source": "api"}
+            body["max_loops"] = int(inp["max_loops"])
+        return "/tasks", {}, body
     raise ValueError(f"unknown family {item.family}")
 
 
@@ -90,21 +97,3 @@ class Orchestrator:
             return {}
 
 
-class Workspace:
-    """Applies an item's project state through the ToolServer pod (kubectl exec — the same path as `make workspace-reset`)."""
-
-    def __init__(self, enabled: bool, context: str | None = None, namespace: str | None = None) -> None:
-        self.enabled = enabled
-        self.context = context or os.environ.get("KUBE_CONTEXT", "asdlc")
-        self.namespace = namespace or os.environ.get("NS", "kagent")
-
-    def apply(self, setup: dict[str, Any] | None) -> str:
-        if not self.enabled or not setup:
-            return "skipped"
-        files = setup.get("files") or {}
-        cmd = ["kubectl", "--context", self.context, "-n", self.namespace, "exec", "-i", "deploy/toolserver", "--",
-               "python", "src/seed.py", "--force", "--apply", "-"]
-        out = subprocess.run(cmd, input=json.dumps(files), capture_output=True, text=True, timeout=120)
-        if out.returncode != 0:
-            raise RuntimeError(f"workspace seed failed: {out.stderr.strip()[:300]}")
-        return out.stdout.strip().splitlines()[-1] if out.stdout.strip() else "ok"

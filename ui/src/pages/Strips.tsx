@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router"
 import { Board } from "@/components/Board"
 import { ClearanceRail } from "@/components/ClearanceRail"
+import { GitLinks } from "@/components/GitLinks"
 import { StatusLine } from "@/components/StatusLine"
 import { StripDetail } from "@/components/StripDetail"
 import { StripList } from "@/components/StripList"
@@ -35,7 +36,7 @@ export function Strips() {
 
   return (
     <>
-      <TopBar title="Strips" right={<><Ticker /><LinkBtn to="/file" kind="primary" testId="new-strip">File a request</LinkBtn></>}>
+      <TopBar title="Strips" right={<>{selected && <GitLinks task={selected} />}<Ticker /><LinkBtn to="/file" kind="primary" testId="new-strip">File a request</LinkBtn></>}>
         <StatusLine status={stream.lastStatus} fallback={selected ? { taskId: selected.id, text: fallbackStatus(selected, config?.pipelines) } : null} />
       </TopBar>
       <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_24rem]">
