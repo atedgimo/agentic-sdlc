@@ -42,6 +42,10 @@ def evaluate(item: Item, task: dict[str, Any], strip_usd: float | None = None) -
     a = _attempt(task)
     gate = a.get("gate") or {}
     out: list[Score] = []
+    ws = task.get("workspace")  # step 11: agents may prefix paths with the task's clone directory
+
+    def _norm(p: str) -> str:
+        return _norm_path(p, ws)
 
     # What outcome does the item expect? A planted bug expects the verdict (and so the gate) to FAIL; an end-to-end item
     # expects completion; everything else expects the step's gate to pass.
@@ -150,6 +154,10 @@ def evaluate(item: Item, task: dict[str, Any], strip_usd: float | None = None) -
     return out
 
 
-def _norm(p: str) -> str:
+def _norm_path(p: str, workspace: str | None = None) -> str:
+    """A file path relative to the project: without a `sample-project/` or `tasks/<id>/` (the task's clone) prefix."""
     p = p.strip().lstrip("./")
-    return p.split("/", 1)[1] if p.startswith("sample-project/") else p
+    for prefix in ("sample-project/", f"{workspace.strip('/')}/" if workspace else None):
+        if prefix and p.startswith(prefix):
+            return p[len(prefix):]
+    return p
