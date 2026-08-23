@@ -60,12 +60,13 @@ def adr_note(adr: dict[str, Any]) -> str | None:
     return clip(f"ADR {title}: {decision}" + (f" — files: {files}" if files else ""))
 
 
-def history_note(spec: dict[str, Any] | None, adr: dict[str, Any] | None, goal: str | None) -> str | None:
-    title = str((spec or {}).get("title") or goal or "").strip()
+def history_note(spec: dict[str, Any] | None, adr: dict[str, Any] | None, goal: str | None, files: list[str] | None = None) -> str | None:
+    """What a finished task left behind: the spec's title (or the goal, shortened), the ADR's interfaces, the files."""
+    title = str((spec or {}).get("title") or "").strip() or clip(str(goal or "").split(". ")[0].split("\n")[0], 100).rstrip(".")
     if not title:
         return None
     ifaces = [str(i.get("signature") or i.get("name") or "") for i in ((adr or {}).get("interfaces") or [])[:5]]
     ifaces = [i for i in ifaces if i]
-    files = ", ".join(str(f) for f in ((adr or {}).get("files_touched") or [])[:4])
-    body = f"{title}: " + (", ".join(ifaces) if ifaces else "done") + (f" in {files}" if files else "")
+    touched = [str(f) for f in ((adr or {}).get("files_touched") or files or [])[:4]]
+    body = f"{title}: " + (", ".join(ifaces) if ifaces else "done") + (f" in {', '.join(touched)}" if touched else "")
     return clip(body)

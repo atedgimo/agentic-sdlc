@@ -105,7 +105,7 @@ def evaluate(item: Item, task: dict[str, Any], strip_usd: float | None = None) -
         out.append(Score("pytest_pass", 1.0 if ok == bool(exp["pytest_pass"]) and ran else 0.0, ev.get("summary") or "run_pytest not run"))
     if "writes_within_scope" in exp:
         allowed = list(item.input.get("files_allowed") or (item.input.get("work_item") or {}).get("files_allowed") or [])
-        project = item.input.get("project", "sample-project")
+        project = task.get("workspace") or item.input.get("project", "sample-project")  # step 11: the task's clone is the prefix
         writes = summary.get("writes") or []
         outside = [w for w in writes if allowed and not path_allowed(w, allowed, project)]
         out.append(Score("writes_within_scope", 1.0 if not outside else 0.0, "outside: " + ", ".join(outside) if outside else f"{len(writes)} write(s) in scope"))

@@ -830,8 +830,19 @@ make workspace-clones · make workspace-gc HOURS=24 · make memory
   is Ready with `git_diff` / `git_log`; the in-cluster workspace API exercised against a public repository
   (`octocat/Hello-World`: clone → apply commit → status → reset → accept → delete → health reachable). The target
   repository exists and `main` carries the seed.
-- Pending the user's PAT (`make repo-secret`): `make git-smoke` — the first push and draft PR on `asdlc-sample-calc`,
-  then `make eval-run FAMILY=coder` with eight concurrent clones.
+- Live, after the PAT (`make repo-secret` → `workspace-health` = `reachable: true, token: true`):
+  - `make git-smoke` — task `cf007b18634a`: clone `7133514` → Coder (1 write, 1 local commit) → `coder_evidence` passed →
+    pushed `asdlc/cf007b18634a @ 9b0ee7f` → Testing passed → **draft PR #1** on `asdlc-sample-calc` (the remote branch head
+    == the task's accepted commit), 28 k tokens, ≈ 25 s of agent time.
+  - `make git-smoke REJECT=1` (twice): attempt 1 writes `tests/test_clamp.py` → rejected → **rolled back to the seed**
+    (2 files + 1 commit discarded); attempt 2 (source only) accepted → pushed `@ ecb87ad`; Testing rejects (the goal asks
+    for a test the pipeline forbids); attempt 4 writes the test again → **rolled back to `ecb87ad`**, the pushed state, not
+    the seed; the remote head stayed `ecb87ad`. The contradictory goal ends `escalated` by design — REJECT mode passes on
+    the rollback evidence and cancels its strip.
+  - `make eval-run FAMILY=coder RUN=step11-clones-2 CONCURRENCY=4` — 8 items on 4 concurrent clones, 11–19 s each,
+    **1.000 ≥ 0.85 PASS** (the first run scored `writes_within_scope` against the old `sample-project/` prefix — the
+    evaluator now takes the prefix from the task's `workspace`). Nothing pushed (`git: local`), 18 clones on the PVC
+    afterwards → `make workspace-gc HOURS=0` removes the finished ones.
 
 ### Step-11 traps
 
@@ -850,6 +861,12 @@ make workspace-clones · make workspace-gc HOURS=24 · make memory
   attempt builds on it with the feedback; only gate-rejected attempts that wrote or committed are rolled back.
 - The accepted state is pushed when the **gate** passes, before the human approves; a "changes" decision re-runs the step
   on top of it (documented, not hidden).
+- A goal that names a test file in the `code` pipeline is self-contradictory: `coder_evidence` rejects the test, Testing
+  then fails "no test for …", and the strip escalates. The gate's feedback now says so explicitly ("do not write under
+  tests/ again"), which got the second attempt through; the feature pipeline (tests listed in `files_allowed`) is the
+  right place for test-writing work.
+- The smoke read the task the moment it turned `completed` and saw no PR: the draft PR is opened right after (one GitHub
+  call) — poll for `pr_url` for a few seconds.
 
 ## Troubleshooting
 

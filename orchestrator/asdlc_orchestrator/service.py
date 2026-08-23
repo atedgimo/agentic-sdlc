@@ -569,7 +569,10 @@ class Orchestrator:
 
     async def _complete(self, task: Task) -> None:
         """The task is done: remember what landed, open (or refresh) the branch's draft pull request."""
-        await self._remember(task, "history", memmod.history_note(task.artifacts.spec, task.artifacts.adr, task.spec.goal), "done")
+        prefix = f"{task.project_dir()}/"
+        written = sorted({w[len(prefix):] if w.startswith(prefix) else w for a in task.attempts if a.gate and a.gate.passed
+                          for w in (a.summary or {}).get("writes") or []})
+        await self._remember(task, "history", memmod.history_note(task.artifacts.spec, task.artifacts.adr, task.spec.goal, written), "done")
         if not self._git_backed(task) or task.spec.git != "remote":
             return
         title, body = prompts.pr_text(task)
