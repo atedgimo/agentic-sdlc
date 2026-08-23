@@ -1,0 +1,112 @@
+# CI — the free layers on GitHub's cloud runners (step 12):
+#   L1 unit tests (three uv projects + the board's Playwright suite), L2 the demo eval (the harness on canned agents),
+#   chart/kustomize rendering and the secret guard. Nothing here touches the cluster or a model.
+# The deploy job (self-hosted runner in the VM, main only) is appended in the same file — see `deploy` below.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  python:
+    name: pytest · ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [toolserver, orchestrator, experiments]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "${{ matrix.project }}/uv.lock"
+      - run: uv python install ${{ env.PYTHON_VERSION }}
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+
+  board:
+    name: board · typecheck + Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "orchestrator/uv.lock"
+      - run: uv python install ${{ env.PYTHON_VERSION }}
+      - name: demo backend dependencies (Playwright starts it with uv)
+        run: cd orchestrator && uv sync --frozen
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: cd ui && npm ci --no-audit --no-fund
+      - run: cd ui && npm run typecheck
+      - run: cd ui && npx playwright install --with-deps chromium
+      - run: cd ui && npx playwright test
+        env:
+          CI: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: ui/test-results
+          if-no-files-found: ignore
+
+  eval-demo:
+    name: eval · demo (L2, canned agents)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "experiments/uv.lock"
+      - run: uv python install ${{ env.PYTHON_VERSION }}
+      - run: cd orchestrator && uv sync --frozen
+      - run: cd experiments && uv sync --frozen
+      - run: make eval-demo RUN=ci-demo-${{ github.run_number }}
+      - name: report → job summary
+        run: cat experiments/runs/ci-demo-${{ github.run_number }}.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-demo-report
+          path: experiments/runs/ci-demo-${{ github.run_number }}.*
+
+  charts:
+    name: charts · helm lint + kustomize
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: helm dependency update orchestrator/chart
+      - run: helm lint orchestrator/chart
+      - run: helm template orchestrator orchestrator/chart -n asdlc > /dev/null && echo "orchestrator chart renders"
+      - run: helm template asdlc-ui ui/chart -n asdlc > /dev/null && echo "ui chart renders"
+      - run: kubectl kustomize toolserver/k8s > /dev/null && echo "toolserver kustomization renders"
+
+  guard:
+    name: guard · no secrets in the tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: infra/scripts/secret-guard.sh
