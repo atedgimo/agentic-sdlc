@@ -1,6 +1,9 @@
 # Minimum family scores for an evaluation run to PASS (`make eval-report`, and the CI gate in step 12).
 # Calibrated on baseline-1 (2026-08-23, 43 items, $0.31): set at or just below what the real agents achieved, so the gate
 # catches regressions rather than restating wishes. Raise a number when a change earns it — see infra/README.md, step 10.
+# `baseline` names the run every `make eval-diff B=<run>` (and the CI gate's PR comment) compares against; move it with
+# `make eval-baseline RUN=<run>` — an explicit, reviewed commit (docs/evaluation-strategy.md).
+baseline: baseline-1
 default:
   code: 0.85        # mean of the deterministic evaluators over the family's items
   judge: 0.70       # mean LLM-judge score (0..1) where the family has a rubric

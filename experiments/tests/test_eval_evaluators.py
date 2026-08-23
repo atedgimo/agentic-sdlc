@@ -88,3 +88,30 @@ def test_writes_are_judged_against_the_task_clone_since_step_11():
     assert s["writes_within_scope"].value == 0 and s["no_test_edits"].value == 0
     legacy = record(summary={"writes": ["sample-project/calc.py"]})  # a pre-step-11 record: no workspace on the task
     assert by_name(evaluate(item, legacy))["writes_within_scope"].value == 1
+
+
+def test_diff_finds_regressions_improvements_new_and_dropped_items():
+    from eval.diff import baseline_name, diff, markdown
+
+    def run(name, rows):
+        results = [{"family": f, "item": i, "state": st, "score": sc, "usd": usd, "error": err,
+                    "scores": [{"name": "pytest_pass", "value": sc, "kind": "code"}]} for f, i, st, sc, usd, err in rows]
+        return {"run": name, "results": results, "summary": aggregate(results)}
+
+    a = run("a", [("coder", "x", "completed", 1.0, 0.010, None), ("coder", "y", "completed", 0.9, 0.020, None),
+                  ("coder", "z", "completed", 0.5, 0.010, None), ("coder", "w", "completed", 1.0, 0.020, None),
+                  ("pdm", "old", "completed", 1.0, 0.005, None)])
+    b = run("b", [("coder", "x", "completed", 1.0, 0.011, None), ("coder", "y", "failed", 0.6, 0.020, None),
+                  ("coder", "z", "completed", 0.9, 0.012, None), ("coder", "w", "completed", 1.0, 0.045, None),
+                  ("pdm", "new", "completed", 1.0, 0.005, None)])
+    d = diff(a, b)
+    assert [r["item"] for r in d["regressions"]] == ["coder/w", "coder/y"]
+    assert "cost $0.020 → $0.045 (+125 %)" in d["regressions"][0]["reason"]  # w: same score, cost up
+    assert "0.90 → 0.60" in d["regressions"][1]["reason"] and "pytest_pass" in d["regressions"][1]["reason"]  # y: score down
+    assert next(i for i in d["items"] if i["item"] == "coder/z")["status"] == "improved"  # +0.4, cost +20 % is fine
+    assert next(i for i in d["items"] if i["item"] == "coder/x")["status"] == "same"
+    assert d["new"] == ["pdm/new"] and d["dropped"] == ["pdm/old"] and d["ok"] is False
+    md = markdown(d)
+    assert "2 regression(s)" in md and "| coder/y |" in md and "New in B: pdm/new" in md and "Not in B: 1 item(s) of A (pdm 1)" in md and "Improved: coder/z" in md
+    assert diff(a, a)["ok"] is True and "no regressions" in markdown(diff(a, a))
+    assert baseline_name({"baseline": "baseline-1"}) == "baseline-1" and baseline_name({}) is None
