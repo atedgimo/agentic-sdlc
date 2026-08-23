@@ -59,6 +59,10 @@ class DemoRouter:
             m = re.search(r"Work item (\w+):", text)  # the implement prompt names exactly one work item
             if m is None:  # a plain `code` goal: calc.py only (coder_evidence forbids test edits there)
                 return coder_result()
+            allowed = re.search(r"Files you may write \(and nothing else\): ([^\n]+)", text)
+            if allowed:  # the canned Coder writes exactly what the work item allows (evaluation items vary)
+                files = [f.strip() for f in allowed.group(1).split(",") if f.strip()]
+                return coder_result(writes=[f if f.startswith("sample-project/") else f"sample-project/{f}" for f in files])
             item = "tests/test_sqrt.py" if m.group(1) == "T2" else "tests/test_power.py"
             return coder_result(writes=["sample-project/calc.py", f"sample-project/{item}"])
         if agent == "testing":

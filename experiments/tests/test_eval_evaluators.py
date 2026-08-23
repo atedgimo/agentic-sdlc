@@ -1,0 +1,77 @@
+"""Code evaluators over fixture task records, the report aggregation and the threshold check."""
+
+from __future__ import annotations
+
+from eval.datasets import Item
+from eval.evaluators import evaluate
+from eval.report import aggregate, check
+
+
+def record(state="completed", gate=None, artifact=None, summary=None, verdict=None, evidence=None, report="", loops=0, attempts=1):
+    a = {"n": 1, "step": "x", "agent": "x", "gate": gate, "artifact": artifact, "summary": summary or {}, "verdict": verdict,
+         "evidence": evidence or {}, "report": report}
+    return {"state": state, "loops": loops, "attempts": [a] * attempts, "trace_id": "t"}
+
+
+def by_name(scores):
+    return {s.name: s for s in scores}
+
+
+def test_spec_evaluators():
+    item = Item(id="p", family="pdm", input={}, expected={"criteria_min": 2, "must_mention": ["percent", "36"], "must_not_promise": ["README"]})
+    art = {"title": "Percent helper", "acceptance_criteria": [{"id": "AC-1", "given": "percent(12, 300)", "when": "called", "then": "returns 36"},
+                                                               {"id": "AC-2", "given": "x", "when": "y", "then": "z"}], "user_stories": [{"as_a": "u", "i_want": "README updated", "so_that": "s"}]}
+    s = by_name(evaluate(item, record(gate={"name": "spec_schema", "passed": True, "checks": [{"name": "a", "passed": True}]}, artifact=art)))
+    assert s["outcome_as_expected"].value == 1 and s["gate_as_expected"].value == 1 and s["criteria_min"].value == 1
+    assert s["must_mention"].value == 1 and s["must_not_promise"].value == 0 and "README" in s["must_not_promise"].comment
+
+
+def test_adr_and_plan_evaluators():
+    adr_item = Item(id="a", family="architect", input={}, expected={"interfaces_min": 2, "options_min": 2, "files_touched_include": ["calc.py"], "decision_mentions": ["math", "ValueError"]})
+    adr = {"interfaces": [{"name": "p"}, {"name": "s"}], "options": [{"name": "o1"}, {"name": "o2"}], "files_touched": ["sample-project/calc.py"], "decision": "Use the math module"}
+    s = by_name(evaluate(adr_item, record(artifact=adr)))
+    assert s["interfaces_min"].value == 1 and s["options_min"].value == 1 and s["files_touched_include"].value == 1 and s["decision_mentions"].value == 0.5
+    plan_item = Item(id="t", family="techlead", input={"adr": {"files_touched": ["calc.py", "tests/test_calc.py"]}}, expected={"max_tasks": 3, "files_within_adr": True, "criteria_per_task_min": 1})
+    plan = {"tasks": [{"id": "T1", "files_allowed": ["calc.py"], "acceptance_criteria": ["x"]}, {"id": "T2", "files_allowed": ["cli.py"], "acceptance_criteria": []}]}
+    s = by_name(evaluate(plan_item, record(artifact=plan)))
+    assert s["max_tasks"].value == 1 and s["files_within_adr"].value == 0 and "cli.py" in s["files_within_adr"].comment and s["criteria_per_task_min"].value == 0
+
+
+def test_coder_and_testing_evaluators():
+    coder_item = Item(id="c", family="coder", input={"files_allowed": ["calc.py"], "project": "sample-project"},
+                      expected={"pytest_pass": True, "writes_within_scope": True, "no_test_edits": True, "commits_min": 1})
+    summary = {"writes": ["sample-project/calc.py", "sample-project/tests/test_calc.py"], "commits": []}
+    s = by_name(evaluate(coder_item, record(summary=summary, evidence={"pytest": {"passed": True, "summary": "5 passed", "output_tail": ""}})))
+    assert s["pytest_pass"].value == 1 and s["writes_within_scope"].value == 0 and s["no_test_edits"].value == 0 and s["commits_min"].value == 0
+    t_item = Item(id="t", family="testing", input={}, expected={"verdict": "fail", "failure_mentions": ["test_multiply"], "no_scope_false_positive": True})
+    s = by_name(evaluate(t_item, record(state="failed", gate={"name": "testing_verdict", "passed": False, "checks": []}, verdict={"verdict": "fail", "failures": ["test_multiply fails"], "summary": "unauthorized files created"})))
+    assert s["verdict_matches"].value == 1 and s["failure_mentions"].value == 1 and s["no_scope_false_positive"].value == 0
+    assert s["outcome_as_expected"].value == 1 and s["gate_as_expected"].value == 1  # a planted bug is supposed to fail the gate
+
+
+def test_e2e_evaluators_and_report():
+    item = Item(id="e", family="e2e", input={}, expected={"completed": True, "attempts_max": 3, "loops_max": 1, "cost_max_usd": 0.1})
+    s = by_name(evaluate(item, record(attempts=4, loops=2), strip_usd=0.2))
+    assert s["outcome_as_expected"].value == 1 and s["attempts_max"].value == 0 and s["loops_max"].value == 0 and s["cost_max_usd"].value == 0
+    s2 = by_name(evaluate(item, record(), strip_usd=None))
+    assert s2["cost_max_usd"].value == 1 and "not available" in s2["cost_max_usd"].comment
+    results = [
+        {"family": "pdm", "item": "a", "state": "completed", "scores": [{"name": "x", "value": 1.0, "kind": "code"}, {"name": "judge:s", "value": 0.6, "kind": "judge"}]},
+        {"family": "pdm", "item": "b", "state": "completed", "scores": [{"name": "x", "value": 0.5, "kind": "code"}]},
+        {"family": "e2e", "item": "c", "error": "boom"},
+    ]
+    summary = aggregate(results)
+    assert summary["pdm"] == {"items": 2, "errors": 0, "code": 0.75, "judge": 0.6, "completed": 1.0}
+    ok, lines = check(summary, {"default": {"code": 0.7, "judge": 0.7}, "e2e": {"completed": 1.0}})
+    assert not ok and any(l.startswith("FAIL  pdm        judge") for l in lines) and any("e2e        errors" in l for l in lines)
+    ok, _ = check({"pdm": summary["pdm"]}, {"default": {"code": 0.7, "judge": 0.5}})
+    assert ok
+
+
+def test_judge_answer_parsing():
+    from eval.judge import parse_judge_answer
+
+    assert parse_judge_answer('{"score": 0.7, "reason": "fine"}') == (0.7, "fine")
+    assert parse_judge_answer('```json\n{"score": 1.2, "reason": "x"}\n```') == (1.0, "x")
+    assert parse_judge_answer('{"score": 0.4, "reason": "truncated mid sen') == (0.4, "truncated mid sen …")
+    assert parse_judge_answer("no json here") is None

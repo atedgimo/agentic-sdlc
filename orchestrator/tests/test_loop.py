@@ -101,3 +101,13 @@ async def test_failed_task_with_error_in_status_message_or_empty_output_is_retri
     orch = make_orchestrator(router, retry_backoff=0.0)
     done = await orch.run_task((await orch.create(TaskSpec(goal="g"))).id)
     assert done.state is TaskState.completed and done.attempts[0].retries == 2 and len(router.calls) == 4
+
+
+async def test_malformed_function_call_is_retried_once(make_orchestrator):
+    glitch = coder_result()
+    glitch["status"] = {"state": "failed"}
+    glitch["history"][-1]["parts"][0]["text"] = "Malformed function call: print(default_api.write_file(path = \"calc.py\", content = ..."
+    router = FakeRouter(coder=[glitch, coder_result()], testing=[testing_result()])
+    orch = make_orchestrator(router, retry_backoff=0.0)
+    done = await orch.run_task((await orch.create(TaskSpec(goal="g"))).id)
+    assert done.state is TaskState.completed and done.attempts[0].retries == 1 and len(router.calls) == 3

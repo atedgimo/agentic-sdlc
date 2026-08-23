@@ -1,0 +1,82 @@
+# End to end — a feature request on a fresh seed, unattended. Evaluators: completed, attempts, loops, Langfuse cost.
+- id: e2e-power-and-sqrt
+  input:
+    request:
+      title: Add power and sqrt to the calculator
+      description: The calculator lacks exponentiation and square roots. Add power(base, exponent) and sqrt(x); sqrt of a negative number must raise ValueError.
+      constraints:
+      - no new third-party dependencies
+      - keep the existing functions unchanged
+      out_of_scope:
+      - a command-line interface
+      - complex numbers
+      acceptance_hints:
+      - power(2, 10) == 1024
+      - sqrt(9) == 3.0
+      - sqrt(-1) raises ValueError
+    max_loops: 3
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    completed: true
+    attempts_max: 12
+    loops_max: 3
+    cost_max_usd: 0.3
+- id: e2e-reject-negative-divide
+  input:
+    request:
+      title: Reject negative inputs on divide
+      description: divide(4, -2) must raise ValueError naming the divisor. Positive divisors keep working.
+      constraints:
+      - keep existing tests green
+      out_of_scope:
+      - a new exception type
+      acceptance_hints:
+      - divide(4, -2) raises ValueError
+    max_loops: 3
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    completed: true
+    attempts_max: 10
+    loops_max: 3
+    cost_max_usd: 0.25
+- id: e2e-percent-helper
+  input:
+    request:
+      title: Add a percentage helper to the calculator
+      description: 'Users want `12 % of 300`. percent(part, whole) behaves like the other binary operations: same argument order, same error handling.'
+      constraints:
+      - no new dependencies
+      - pure function in calc.py
+      out_of_scope:
+      - CLI help text
+      - README
+      acceptance_hints:
+      - percent(12, 300) == 36
+    max_loops: 3
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    completed: true
+    attempts_max: 10
+    loops_max: 3
+    cost_max_usd: 0.25

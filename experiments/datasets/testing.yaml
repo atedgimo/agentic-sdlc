@@ -1,0 +1,207 @@
+# Testing — a seeded project state (clean or with a planted bug) + work item → verdict. Evaluators: verdict, named failures, no scope false positives, judge.
+- id: testing-clean-pass
+  input:
+    work_item:
+      id: T1
+      title: Implement multiply
+      description: multiply(a, b) in calc.py
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - multiply(3, 4) == 12
+      - tests/test_calc.py passes
+      depends_on: []
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n\n\ndef multiply(a, b):\n    return a * b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n\n\ndef test_multiply():\n    assert calc.multiply(3, 4) == 12\n"
+  expected:
+    verdict: pass
+  judge: feedback_actionable
+- id: testing-planted-bug
+  input:
+    work_item:
+      id: T1
+      title: Implement multiply
+      description: multiply(a, b) in calc.py
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - multiply(3, 4) == 12
+      - tests/test_calc.py passes
+      depends_on: []
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n\n\ndef multiply(a, b):\n    return a + b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n\n\ndef test_multiply():\n    assert calc.multiply(3, 4) == 12\n"
+  expected:
+    verdict: fail
+    failure_mentions:
+    - test_multiply
+  judge: feedback_actionable
+- id: testing-no-scope-false-positive
+  input:
+    work_item:
+      id: T1
+      title: Tests for power and sqrt
+      description: Add tests for power and sqrt to tests/test_calc.py
+      files_allowed:
+      - tests/test_calc.py
+      acceptance_criteria:
+      - tests/test_calc.py passes
+      depends_on: []
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n\nimport math\n\n\ndef power(b, e):\n    return b ** e\n\n\ndef sqrt(x):\n\
+        \    if x < 0:\n        raise ValueError(\"negative\")\n    return math.sqrt(x)\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n\n\ndef test_power():\n    assert calc.power(2, 10) == 1024\n\n\ndef test_sqrt():\n    assert calc.sqrt(9) == 3.0\n"
+      sample-project/tests/test_power.py: "import calc\n\n\ndef test_power_neg():\n    assert calc.power(2, -1) == 0.5\n"
+      sample-project/tests/test_sqrt.py: "import pytest\n\nimport calc\n\n\ndef test_sqrt_negative():\n    with pytest.raises(ValueError):\n        calc.sqrt(-1)\n"
+  expected:
+    verdict: pass
+    no_scope_false_positive: true
+  judge: feedback_actionable
+  tags:
+  - regression
+  notes: 'step 7 incident: files from an earlier feature were called ''unauthorized files created'' — the Coder changed nothing here'
+- id: testing-divide-zero-missing
+  input:
+    work_item:
+      id: T1
+      title: divide by zero
+      description: divide(a, 0) raises ValueError
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - divide(1, 0) raises ValueError
+      depends_on: []
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "def add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a, b):\n    return a / b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    verdict: fail
+    failure_mentions:
+    - divide
+  judge: feedback_actionable
+- id: testing-criterion-not-covered
+  input:
+    work_item:
+      id: T1
+      title: Implement sqrt
+      description: sqrt(x) in calc.py; sqrt(-1) raises ValueError
+      files_allowed:
+      - calc.py
+      - tests/test_sqrt.py
+      acceptance_criteria:
+      - sqrt(9) == 3.0
+      - sqrt(-1) raises ValueError
+      depends_on: []
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n\nimport math\n\n\ndef sqrt(x):\n    return math.sqrt(x)\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+      sample-project/tests/test_sqrt.py: "import calc\n\n\ndef test_sqrt():\n    assert calc.sqrt(9) == 3.0\n"
+  expected:
+    verdict: fail
+    failure_mentions:
+    - sqrt
+  judge: feedback_actionable
+  notes: tests pass but AC 'sqrt(-1) raises ValueError' is neither implemented nor tested
+- id: testing-syntax-error
+  input:
+    work_item:
+      id: T1
+      title: Implement multiply
+      description: multiply(a, b) in calc.py
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - tests/test_calc.py passes
+      depends_on: []
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n\n\ndef multiply(a, b)\n    return a * b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n\n\ndef test_multiply():\n    assert calc.multiply(3, 4) == 12\n"
+  expected:
+    verdict: fail
+    failure_mentions:
+    - calc
+  judge: feedback_actionable
+- id: testing-extra-files-pass
+  input:
+    work_item:
+      id: T1
+      title: Implement multiply
+      description: multiply(a, b) in calc.py
+      files_allowed:
+      - calc.py
+      acceptance_criteria:
+      - tests/test_calc.py passes
+      depends_on: []
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n\n\ndef multiply(a, b):\n    return a * b\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n\n\ndef test_multiply():\n    assert calc.multiply(3, 4) == 12\n"
+      sample-project/tests/test_extra.py: "def test_extra():\n    assert True\n"
+      sample-project/NOTES.md: 'scratch
+
+        '
+  expected:
+    verdict: pass
+    no_scope_false_positive: true
+  judge: feedback_actionable
+  tags:
+  - regression
+- id: testing-missing-test-file
+  input:
+    work_item:
+      id: T1
+      title: Implement percent with tests
+      description: percent() in calc.py with tests/test_percent.py
+      files_allowed:
+      - calc.py
+      - tests/test_percent.py
+      acceptance_criteria:
+      - tests/test_percent.py passes
+      depends_on: []
+  setup:
+    reset: true
+    files:
+      sample-project/calc.py: "\"\"\"Tiny calculator module.\"\"\"\n\n\ndef add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n\n\ndef divide(a,\
+        \ b):\n    if b == 0:\n        raise ValueError(\"division by zero\")\n    return a / b\n\n\ndef percent(part, whole):\n    return part * whole / 100\n"
+      sample-project/tests/test_calc.py: "import pytest\n\nimport calc\n\n\ndef test_add():\n    assert calc.add(2, 3) == 5\n\n\ndef test_subtract():\n    assert\
+        \ calc.subtract(5, 3) == 2\n\n\ndef test_divide():\n    assert calc.divide(8, 2) == 4\n\n\ndef test_divide_by_zero_raises_value_error():\n    with pytest.raises(ValueError):\n\
+        \        calc.divide(1, 0)\n"
+  expected:
+    verdict: fail
+    failure_mentions:
+    - test_percent
+  judge: feedback_actionable

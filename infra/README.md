@@ -673,6 +673,80 @@ Langfuse (one layer: today's "$0.087" where the old ticker said "$0.39"), the Ag
   fleet before opening it.
 - `implements` is a reserved word in strict-mode TypeScript.
 
+## Step 10 — Evaluation and dataset: YAML datasets mirrored in Langfuse, the orchestrator as the harness, code + judge evaluators
+
+```
+experiments/datasets/<family>.yaml ──make eval-datasets──► Langfuse datasets asdlc/<family>   (items, browsable)
+make eval-run FAMILY=… ──► one orchestrator task per item (eval pipeline / unattended feature) ──► one trace per item
+        │                       seed the project state through the ToolServer (seed.py --apply) for coder / testing / e2e
+        └──► evaluators (code first, judge on Vertex where semantics matter) ──► scores on the trace + runs/<run>.json ──► thresholds
+```
+
+- **Datasets** ([`../experiments/datasets/`](../experiments/datasets/)): 43 items — 8 per agent family, 3 end-to-end,
+  7 tagged `regression` (the incidents of steps 6–9: the Architect answering without `write_file`, Testing calling earlier
+  features' files "unauthorized", the Coder's `git_commit` without `path`, a plan that widens scope past the ADR, the
+  Coder redoing finished work, constraints dropped from a spec).
+- **Harness** = the orchestrator: `TaskSpec.eval` runs one declared step on given inputs (same prompt, gate and artifact
+  path; approvals off; gated tools auto-approved; no loop) and `POST /features?unattended=true` runs a whole feature
+  without a human; every run is one Langfuse trace tagged `eval` / `eval:<run>` / `dataset:<family>`.
+  `seed.py --force --apply -` (ToolServer) puts an item's files into a fresh `sample-project` and commits them.
+- **Evaluators and judge**: see [`../experiments/README.md`](../experiments/README.md). Thresholds live in
+  `experiments/thresholds.yaml`; `make eval-report` exits non-zero below them — that exit code is the CI gate of step 12.
+- **Langfuse 4 events-only**: datasets + items ✔, dataset runs ✘, scores read API ✘ — so the SDK's `run_experiment` and
+  `langfuse/experiment-action` are out; the run report in `experiments/runs/` is the record, scores are pushed to the
+  traces best-effort.
+
+| Target | What it does |
+|---|---|
+| `eval-install` / `eval-test` | `uv sync` · unit tests + the runner on the in-process demo backend |
+| `eval-demo` | the whole harness on the demo backend with the fake judge (free; thresholds informational) |
+| `eval-datasets` | YAML → Langfuse datasets (create-or-update by item id) |
+| `eval-run FAMILY= RUN= [LIMIT= TAG= JUDGE=]` | the real agents on the cluster; ≈ $0.10 per family, ≈ $1 for `all` |
+| `eval-report [RUN=]` | the run's table; exit 1 below the thresholds |
+
+### Step-10 baseline (2026-08-23, run `baseline-1`)
+
+`make eval-test` 13 passed; `make eval-demo` runs all 43 items on the demo backend in ~15 s. `make eval-run FAMILY=all
+RUN=baseline-1` on the cluster (real agents on Vertex `gemini-2.5-flash`, judge on Vertex): **43 items, $0.31, ~22 min**
+(the three end-to-end features run one at a time on the shared workspace and take most of it).
+
+| family | code | judge | note |
+|---|---|---|---|
+| pdm | 0.988 | 0.81 | one spec missed a literal value the request gave ("5") |
+| architect | 0.79 | 0.93 | one run died in kagent: Gemini emitted the tool call as text ("Malformed function call: print(default_api.write_file(…") — now retried once; `decision_mentions` is strict by design |
+| techlead | 0.95 | 0.74 | two plans invented a test file the ADR did not name; one task carried one criterion where two were expected |
+| coder | 1.00 | — | 8/8 incl. the two regression items (commits with `path`, already-done work left alone) |
+| testing | 1.00 | 1.00 | 8/8 verdicts right, every failure named, no scope false positives (the step-7 regression) |
+| e2e | 0.87 | — | 2/3 completed; `e2e-power-and-sqrt` escalated — see below |
+
+**The escalation, attempt by attempt** (the finding the baseline was built to surface): the Tech lead gave work item T1
+`files_allowed: [calc.py]` without a test file → Testing rejected the item for having no test of its criteria → the Coder
+wrote `tests/test_calc.py` anyway → the `coder_scope` gate rejected that attempt, **but the file stayed in the workspace**
+→ every later verification failed on the same out-of-scope file although attempts 7 and 9 stayed in scope → loop
+exhausted. Two consequences: the Tech lead's prompt now states the scope rule (a behaviour task must list its test file
+from the ADR's `files_touched`), and a rejected attempt's writes must be rolled back — a requirement recorded for the
+git-backed workspace (brief step 11: each attempt a commit, rejection = reset).
+
+**Thresholds** (`experiments/thresholds.yaml`) are set at or just below the baseline — code 0.85 / judge 0.70 by default,
+architect code 0.75, e2e completed 0.66 — so the gate catches regressions instead of restating wishes; they are raised
+when a change earns it. `make eval-report RUN=baseline-1` → PASS at these values. Scores were pushed to every item's trace
+(243 on the full run); the Langfuse UI shows them on the trace, the public read API does not (events-only mode).
+
+### Step-10 traps
+
+- The eval step must not be `per_work_item`: cloning `implement` as declared made the engine walk into the plan's second
+  work item after the first passed.
+- `auto_approve` covers step hand-offs only; unattended runs also need the tool gate answered → `TaskSpec.unattended`.
+- Langfuse v4 events-only: `/api/public/datasets/{name}/runs`, `/dataset-run-items` and `/api/public/scores` (read)
+  answer "not available on deployments running in Langfuse v4 events_only mode"; datasets/items and score ingestion work.
+- The demo's canned agents are not the agents under test: `eval-demo` proves the harness, its thresholds are
+  informational; demo traces do not exist in Langfuse, so no scores are pushed for them.
+- The workspace is shared: coder / testing / e2e items run one at a time behind a lock; other families run concurrently.
+- A runner started with `nohup … > log` prints nothing until it exits — Python buffers stdout when it is not a tty. The
+  make targets set `PYTHONUNBUFFERED=1`; the cluster's task list (`GET /tasks?run=<name>`) shows progress regardless.
+- Gemini 2.5 flash occasionally writes a tool call as text on large JSON arguments ("Malformed function call"); kagent
+  marks the task `failed`. The engine retries such a run once (like a rate limit) instead of failing the attempt.
+
 ## Troubleshooting
 
 **VM IP changed after a restart** → `make kubeconfig` rewrites the context. If kubectl then fails

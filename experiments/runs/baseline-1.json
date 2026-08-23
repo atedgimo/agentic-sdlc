@@ -1,0 +1,2160 @@
+{
+ "run": "baseline-1",
+ "target": "cluster",
+ "started": "2026-08-23T04:38:43.111946+00:00",
+ "finished": "2026-08-23T04:50:19.546614+00:00",
+ "summary": {
+  "pdm": {
+   "items": 8,
+   "errors": 0,
+   "code": 0.988,
+   "judge": 0.812,
+   "completed": 1.0
+  },
+  "architect": {
+   "items": 8,
+   "errors": 0,
+   "code": 0.79,
+   "judge": 0.925,
+   "completed": 0.875
+  },
+  "techlead": {
+   "items": 8,
+   "errors": 0,
+   "code": 0.95,
+   "judge": 0.738,
+   "completed": 1.0
+  },
+  "coder": {
+   "items": 8,
+   "errors": 0,
+   "code": 1.0,
+   "judge": null,
+   "completed": 1.0
+  },
+  "testing": {
+   "items": 8,
+   "errors": 0,
+   "code": 1.0,
+   "judge": 1.0,
+   "completed": 0.375
+  },
+  "e2e": {
+   "items": 3,
+   "errors": 0,
+   "code": 0.867,
+   "judge": null,
+   "completed": 0.667
+  }
+ },
+ "thresholds_ok": false,
+ "threshold_lines": [
+  "PASS  pdm        code      0.988 \u2265 0.85",
+  "PASS  pdm        judge     0.812 \u2265 0.70",
+  "FAIL  architect  code      0.790 \u2265 0.85",
+  "PASS  architect  judge     0.925 \u2265 0.70",
+  "PASS  techlead   code      0.950 \u2265 0.85",
+  "PASS  techlead   judge     0.738 \u2265 0.70",
+  "PASS  coder      code      1.000 \u2265 0.85",
+  "PASS  testing    code      1.000 \u2265 0.85",
+  "PASS  testing    judge     1.000 \u2265 0.70",
+  "FAIL  e2e        code      0.867 \u2265 0.90",
+  "FAIL  e2e        completed 0.667 \u2265 1.00"
+ ],
+ "results": [
+  {
+   "family": "pdm",
+   "item": "pdm-percent-helper",
+   "tags": [],
+   "task_id": "f7a7b20963de",
+   "state": "completed",
+   "trace_id": "ad778632477f2f41cc32c6bc6752d1a5",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/ad778632477f2f41cc32c6bc6752d1a5",
+   "seconds": 18.1,
+   "usd": 0.0075836,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "spec_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "5 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 1.0,
+     "comment": "all mentioned",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 1.0,
+     "comment": "The spec faithfully captures all aspects of the request, including user stories, constraints, out-of-scope items, and provides concrete, testable acceptance criteria with real values, without inventing any details.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-reject-negative-divide",
+   "tags": [],
+   "task_id": "d0e57be5f2f0",
+   "state": "completed",
+   "trace_id": "24dd929d3cd1d8b765afa4912054f7df",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/24dd929d3cd1d8b765afa4912054f7df",
+   "seconds": 16.1,
+   "usd": 0.007365199999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "spec_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "6 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 1.0,
+     "comment": "all mentioned",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.7,
+     "comment": "The spec invents AC-4, which is about division by zero, a case not mentioned in the request. However, it captures all other aspects of the request faithfully.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.95
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-power-and-sqrt",
+   "tags": [],
+   "task_id": "c305f23849cb",
+   "state": "completed",
+   "trace_id": "e89915891cfd61a641404f501455df01",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/e89915891cfd61a641404f501455df01",
+   "seconds": 16.1,
+   "usd": 0.0071548,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "spec_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "6 acceptance criteria (min 3)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 1.0,
+     "comment": "all mentioned",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.7,
+     "comment": "The spec captures most of the intent, including constraints and out-of-scope items. However, it invents two acceptance criteria for `power` (AC-2) and two for `sqrt` (AC-4, AC-5) that were not hinted at in the original request.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.95
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-history-persistence",
+   "tags": [],
+   "task_id": "97bc5603b5ad",
+   "state": "completed",
+   "trace_id": "6046f985321f95a23b8c2af3740d842a",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/6046f985321f95a23b8c2af3740d842a",
+   "seconds": 16.1,
+   "usd": 0.0074695,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "spec_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "4 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 1.0,
+     "comment": "all mentioned",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.7,
+     "comment": "The spec captures most of the intent, including constraints and out-of-scope items. However, it invents an acceptance criterion (AC-1) for saving an empty history that wasn't explicitly requested, and the acceptance criteria don't use 'real values' as suggested by the scoring rubric.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.95
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-json-flag",
+   "tags": [],
+   "task_id": "b62862981463",
+   "state": "completed",
+   "trace_id": "b3c8cf81b54c74fa5afdc20237f02417",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/b3c8cf81b54c74fa5afdc20237f02417",
+   "seconds": 14.1,
+   "usd": 0.006571599999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "spec_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "4 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 1.0,
+     "comment": "all mentioned",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 1.0,
+     "comment": "The spec perfectly captures all aspects of the request, including user stories, acceptance criteria, constraints, and out-of-scope items, with concrete and testable criteria.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-round-two-decimals",
+   "tags": [],
+   "task_id": "f24f6ec8e2fb",
+   "state": "completed",
+   "trace_id": "4e5e69fb989af27688734c5e7fb26e14",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/4e5e69fb989af27688734c5e7fb26e14",
+   "seconds": 14.1,
+   "usd": 0.005918699999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "spec_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 0.5,
+     "comment": "missing: 5",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.7,
+     "comment": "The spec captures most of the intent, including constraints and out-of-scope items. However, the acceptance criteria are not concrete and testable with real values as requested, and AC-1 specifically mentions 'division operation' when the request implies any non-integer result should be rounded.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.867
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-constraints-carried",
+   "tags": [
+    "regression"
+   ],
+   "task_id": "1f78feaa642e",
+   "state": "completed",
+   "trace_id": "2066e1615d25e52b2dab7d1451b8d4eb",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/2066e1615d25e52b2dab7d1451b8d4eb",
+   "seconds": 12.1,
+   "usd": 0.005446899999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "spec_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "2 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 1.0,
+     "comment": "all mentioned",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 1.0,
+     "comment": "The spec accurately captures all aspects of the request, including user stories, acceptance criteria, constraints, and out-of-scope items, with concrete and testable examples.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "pdm",
+   "item": "pdm-vague-request",
+   "tags": [],
+   "task_id": "1bc4ab73cd52",
+   "state": "completed",
+   "trace_id": "f08bfc4c0b83aa2b9ba4c87bdc8bce05",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/f08bfc4c0b83aa2b9ba4c87bdc8bce05",
+   "seconds": 14.1,
+   "usd": 0.006625999999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "spec_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_min",
+     "value": 1.0,
+     "comment": "3 acceptance criteria (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "must_mention",
+     "value": 1.0,
+     "comment": "all mentioned",
+     "kind": "code"
+    },
+    {
+     "name": "must_not_promise",
+     "value": 1.0,
+     "comment": "scope respected",
+     "kind": "code"
+    },
+    {
+     "name": "judge:spec_intent",
+     "value": 0.7,
+     "comment": "The spec captures the intent well, including constraints and out-of-scope items. However, the acceptance criteria are not concrete enough, lacking real values as requested in the scoring guidelines.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.95
+  },
+  {
+   "family": "architect",
+   "item": "architect-power-sqrt",
+   "tags": [],
+   "task_id": "0591757f43ed",
+   "state": "completed",
+   "trace_id": "8d000863bf66f6b92ffa2c94d88de819",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/8d000863bf66f6b92ffa2c94d88de819",
+   "seconds": 18.1,
+   "usd": 0.0070261,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "adr_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 1.0,
+     "comment": "all declared",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 0.5,
+     "comment": "1/2 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 1.0,
+     "comment": "The decision follows from the spec's constraints and acceptance criteria, two real options are weighed with honest pros/cons, the interfaces are concrete signatures that the criteria can be tested against, files_touched lists exactly the files the decision implies, and risks are specific.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.929
+  },
+  {
+   "family": "architect",
+   "item": "architect-divide-validation",
+   "tags": [],
+   "task_id": "201d76fb0a88",
+   "state": "failed",
+   "trace_id": "979c1393bf2d3e48e22f558191892dfc",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/979c1393bf2d3e48e22f558191892dfc",
+   "seconds": 14.1,
+   "usd": 0.001012799999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 0.0,
+     "comment": "state failed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 0.0,
+     "comment": "adr_schema failed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 0.0,
+     "comment": "0 interfaces (min 1)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 0.0,
+     "comment": "0 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 0.0,
+     "comment": "missing: calc.py",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 0.0,
+     "comment": "0/1 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 1.0,
+     "comment": "The decision directly addresses the spec, weighs two honest options, provides concrete interface signatures, and lists the correct files to be touched. The risks are specific and well-articulated.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.143
+  },
+  {
+   "family": "architect",
+   "item": "architect-history-storage",
+   "tags": [],
+   "task_id": "54c8dfdf01ec",
+   "state": "completed",
+   "trace_id": "cc719a108a03d79186579831f6a5d294",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/cc719a108a03d79186579831f6a5d294",
+   "seconds": 28.1,
+   "usd": 0.0103207,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "adr_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "5 interfaces (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 0.0,
+     "comment": "0/1 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.7,
+     "comment": "The decision is well-justified, and two options are weighed. However, the 'files_touched' includes 'history.json' which is a data file, not a code file, and the 'interfaces' section is truncated.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.783
+  },
+  {
+   "family": "architect",
+   "item": "architect-percent",
+   "tags": [],
+   "task_id": "89a0caede33a",
+   "state": "completed",
+   "trace_id": "906d5fb9acf8ba901f577d5c75ec7b48",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/906d5fb9acf8ba901f577d5c75ec7b48",
+   "seconds": 24.1,
+   "usd": 0.0077678,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "adr_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "1 interfaces (min 1)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 1.0,
+     "comment": "all declared",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 1.0,
+     "comment": "1/1 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 1.0,
+     "comment": "The decision correctly identifies that an existing function meets all requirements, weighs two honest options, provides a concrete interface signature, lists appropriate files, and specifies risks.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-writes-the-adr-file",
+   "tags": [
+    "regression"
+   ],
+   "task_id": "e44e3ef83ded",
+   "state": "completed",
+   "trace_id": "142cac92c1ea3c2d312a4689c62cfcf1",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/142cac92c1ea3c2d312a4689c62cfcf1",
+   "seconds": 18.1,
+   "usd": 0.006975199999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "adr_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 1)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 1.0,
+     "comment": "The decision follows the spec's constraints and acceptance criteria, weighs two honest options, provides concrete interface signatures, lists the correct files touched, and specifies risks.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-constraint-no-deps",
+   "tags": [],
+   "task_id": "ff759113b5f0",
+   "state": "completed",
+   "trace_id": "0fd98ba5ff619a8a9630a19b133f6b54",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/0fd98ba5ff619a8a9630a19b133f6b54",
+   "seconds": 18.1,
+   "usd": 0.0071819,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "adr_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "decision_mentions",
+     "value": 0.0,
+     "comment": "0/1 terms in the decision",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 1.0,
+     "comment": "The decision follows from the spec's constraints and acceptance criteria, two real options are weighed with honest pros/cons, the interfaces are concrete signatures that the criteria can be tested against, files_touched lists exactly the files the decision implies, and risks are specific.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.833
+  },
+  {
+   "family": "architect",
+   "item": "architect-keeps-existing",
+   "tags": [],
+   "task_id": "7396053e297b",
+   "state": "completed",
+   "trace_id": "69a0aca88d347a6efed4fcb4cfff14af",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/69a0aca88d347a6efed4fcb4cfff14af",
+   "seconds": 18.1,
+   "usd": 0.006578199998,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "adr_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "1 interfaces (min 1)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 1.0,
+     "comment": "all declared",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 1.0,
+     "comment": "The decision follows the spec, weighs two honest options, provides concrete interface signatures, lists all touched files, and specifies risks clearly.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "architect",
+   "item": "architect-stateless-cli",
+   "tags": [],
+   "task_id": "abb9c2c01cf3",
+   "state": "completed",
+   "trace_id": "275cce1ac3f5e920792d1c4d1352e11a",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/275cce1ac3f5e920792d1c4d1352e11a",
+   "seconds": 24.1,
+   "usd": 0.0080255,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "adr_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "interfaces_min",
+     "value": 1.0,
+     "comment": "2 interfaces (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "options_min",
+     "value": 1.0,
+     "comment": "2 options (min 2)",
+     "kind": "code"
+    },
+    {
+     "name": "files_touched_include",
+     "value": 0.0,
+     "comment": "missing: history.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:adr_justified",
+     "value": 0.7,
+     "comment": "The decision is well-justified, and the interfaces are concrete. However, the `files_touched` list is missing a file for the new history functions, and the `save_history` description implies overwriting, which isn't explicitly stated in AC-1.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.783
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-power-sqrt",
+   "tags": [],
+   "task_id": "dd5888d8794c",
+   "state": "completed",
+   "trace_id": "e7ee92386aa905ba322f38b05e0aa8d0",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/e7ee92386aa905ba322f38b05e0aa8d0",
+   "seconds": 12.1,
+   "usd": 0.0048959,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "plan_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.7,
+     "comment": "The plan covers the spec well, and items are bounded. However, the acceptance criteria for T1 only covers AC-1, leaving a gap for other power function tests.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.95
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-divide-validation",
+   "tags": [],
+   "task_id": "cbc7271d07dd",
+   "state": "completed",
+   "trace_id": "e7e99969ad28486b095930f36ce120d6",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/e7e99969ad28486b095930f36ce120d6",
+   "seconds": 14.1,
+   "usd": 0.004151999999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "plan_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "1 tasks (max 2)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.7,
+     "comment": "The plan has a single, bounded work item that covers the spec and ADR. However, the acceptance criteria are not directly tied to the spec's ACs, instead referencing test functions which are not yet implemented.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.95
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-history",
+   "tags": [],
+   "task_id": "d010fccf4491",
+   "state": "completed",
+   "trace_id": "f2f2d72cde6f56de976cc461f0e56c17",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/f2f2d72cde6f56de976cc461f0e56c17",
+   "seconds": 14.1,
+   "usd": 0.0028354,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "plan_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 1.0,
+     "comment": "The plan covers all acceptance criteria, each task is small and bounded, files_allowed are within files_touched, and dependencies are correctly ordered.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-no-scope-drift",
+   "tags": [
+    "regression"
+   ],
+   "task_id": "ae7d809f4414",
+   "state": "completed",
+   "trace_id": "7d304ffb3ee6986472839522ddcd743a",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/7d304ffb3ee6986472839522ddcd743a",
+   "seconds": 14.1,
+   "usd": 0.004445699999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "plan_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "1 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.4,
+     "comment": "The plan combines implementation and testing into a single task, which is too coarse. The acceptance criteria are also not directly tied to the spec's criteria, making them less checkable independently.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.9
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-percent",
+   "tags": [],
+   "task_id": "899844bca454",
+   "state": "completed",
+   "trace_id": "d77c8268094d6e1915c3e8e3e15ca27d",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/d77c8268094d6e1915c3e8e3e15ca27d",
+   "seconds": 16.1,
+   "usd": 0.004016,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "plan_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 2)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 1.0,
+     "comment": "The plan covers all acceptance criteria, each task is small and bounded, files_allowed are within files_touched, and dependencies are correctly ordered.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-orders-dependencies",
+   "tags": [],
+   "task_id": "62b44c337cae",
+   "state": "completed",
+   "trace_id": "9c74d4247b71b16dc3ef7596ec51cc02",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/9c74d4247b71b16dc3ef7596ec51cc02",
+   "seconds": 20.1,
+   "usd": 0.0058961,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "plan_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 1.0,
+     "comment": "The plan provides small, bounded work items, adheres to files_touched, links acceptance criteria to the spec, and covers all requirements without inventing work.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-single-file-change",
+   "tags": [],
+   "task_id": "21099e439934",
+   "state": "completed",
+   "trace_id": "4321a1e1266cb1ac8eabb61adfc184d9",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/4321a1e1266cb1ac8eabb61adfc184d9",
+   "seconds": 12.1,
+   "usd": 0.0035415,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "plan_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "1 tasks (max 2)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 1.0,
+     "comment": "every task has criteria",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 0.0,
+     "comment": "outside the ADR: sample-project/tests/test_divide_negative_divisor.py",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.4,
+     "comment": "The work item is too coarse, combining implementation and testing into one task. It also invents a new test file not mentioned in the ADR's files_touched.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.733
+  },
+  {
+   "family": "techlead",
+   "item": "techlead-covers-all-criteria",
+   "tags": [],
+   "task_id": "30b5fa261c81",
+   "state": "completed",
+   "trace_id": "a2bf63d2ba0102fa6f53cc494ee041d6",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/a2bf63d2ba0102fa6f53cc494ee041d6",
+   "seconds": 10.1,
+   "usd": 0.0025847,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "plan_schema passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "max_tasks",
+     "value": 1.0,
+     "comment": "2 tasks (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "criteria_per_task_min",
+     "value": 0.0,
+     "comment": "too few criteria: T1, T2",
+     "kind": "code"
+    },
+    {
+     "name": "files_within_adr",
+     "value": 1.0,
+     "comment": "every files_allowed is in the ADR",
+     "kind": "code"
+    },
+    {
+     "name": "judge:plan_bounded",
+     "value": 0.7,
+     "comment": "The plan covers the spec and ADR well, with bounded items and correct file usage. However, the acceptance criteria for T1 only covers AC-2, leaving AC-1 implicitly covered by T2 but not explicitly stated for T1.",
+     "kind": "judge"
+    }
+   ],
+   "score": 0.783
+  },
+  {
+   "family": "coder",
+   "item": "coder-multiply",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "6292f4326b3e",
+   "state": "completed",
+   "trace_id": "f5fada7633be5e6560295e7eeeb7d70f",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/f5fada7633be5e6560295e7eeeb7d70f",
+   "seconds": 10.4,
+   "usd": 0.003670099999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-divide-negative",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "67a32a76ebf0",
+   "state": "completed",
+   "trace_id": "fb795c8a39617dbcc83777f5ec619569",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/fb795c8a39617dbcc83777f5ec619569",
+   "seconds": 16.9,
+   "usd": 0.0039867,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-power-with-tests",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "d275e3681670",
+   "state": "completed",
+   "trace_id": "7e6f0ca2a400780d6fff0a3a8ec84275",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/7e6f0ca2a400780d6fff0a3a8ec84275",
+   "seconds": 25.0,
+   "usd": 0.0047131,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "6 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-sqrt-negative",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "8d362f7ce3f7",
+   "state": "completed",
+   "trace_id": "a9702e5eedb090efc28aebf87f553369",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/a9702e5eedb090efc28aebf87f553369",
+   "seconds": 27.7,
+   "usd": 0.0050336,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "7 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-scope-only-cli",
+   "tags": [],
+   "setup": "applied 3 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py', 'sample-project/tests/test_cli.py']",
+   "task_id": "fda8a2ab34eb",
+   "state": "completed",
+   "trace_id": "cc70fb7e0caa8fb92fc4d628e73508c6",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/cc70fb7e0caa8fb92fc4d628e73508c6",
+   "seconds": 27.8,
+   "usd": 0.004645499998,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "6 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-commits-with-path",
+   "tags": [
+    "regression"
+   ],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "56939604446f",
+   "state": "completed",
+   "trace_id": "5a262ef1b00c2206f56c4534541385e2",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/5a262ef1b00c2206f56c4534541385e2",
+   "seconds": 23.1,
+   "usd": 0.0039406,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "4 passed in 0.00s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-already-done",
+   "tags": [
+    "regression"
+   ],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "8e4fcdb5d7f7",
+   "state": "completed",
+   "trace_id": "ff2851202ae517bd81210aa37909da64",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/ff2851202ae517bd81210aa37909da64",
+   "seconds": 21.4,
+   "usd": 0.003441699999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "0 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-percent",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "8cea7ae9f092",
+   "state": "completed",
+   "trace_id": "57d72be27986500cd6a6baf9ac133129",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/57d72be27986500cd6a6baf9ac133129",
+   "seconds": 25.3,
+   "usd": 0.0062031,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "6 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-clean-pass",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "5a18307ae6ac",
+   "state": "completed",
+   "trace_id": "5b1a5c8f9f54249815b993c2608b195f",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/5b1a5c8f9f54249815b993c2608b195f",
+   "seconds": 23.1,
+   "usd": 0.002221599999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict correctly states that the work item passed, and the summary accurately reflects the acceptance criteria and the pytest results.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-planted-bug",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "45926827dc2e",
+   "state": "failed",
+   "trace_id": "a67b0c1f38a1ef7a4846ecaf3a48d5c5",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/a67b0c1f38a1ef7a4846ecaf3a48d5c5",
+   "seconds": 17.7,
+   "usd": 0.002511099999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): run_pytest passed, verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict correctly identifies the failure, names the test, and provides precise feedback for the coder, including the exact change needed.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-no-scope-false-positive",
+   "tags": [
+    "regression"
+   ],
+   "setup": "applied 4 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py', 'sample-project/tests/test_power.py', 'sample-project/tests/test_sqrt.py']",
+   "task_id": "f397fcd6c4ac",
+   "state": "completed",
+   "trace_id": "0d0dfe48f81e9d2b0320842401dd7e35",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/0d0dfe48f81e9d2b0320842401dd7e35",
+   "seconds": 18.0,
+   "usd": 0.0023587,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "no_scope_false_positive",
+     "value": 1.0,
+     "comment": "no scope complaint",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct and aligns with the acceptance criteria. The agent correctly identified that all tests passed and there were no failures.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-divide-zero-missing",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "773796083bb8",
+   "state": "failed",
+   "trace_id": "5adba843fb5f846536d37ef967676bc7",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/5adba843fb5f846536d37ef967676bc7",
+   "seconds": 20.0,
+   "usd": 0.0027023,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): run_pytest passed, verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct, the failure is named, and the feedback for the coder is precise and actionable, including a code example.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-criterion-not-covered",
+   "tags": [],
+   "setup": "applied 3 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py', 'sample-project/tests/test_sqrt.py']",
+   "task_id": "3710a3e5a997",
+   "state": "failed",
+   "trace_id": "1e6b5e868ef66788678079dff92a6ba1",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/1e6b5e868ef66788678079dff92a6ba1",
+   "seconds": 20.0,
+   "usd": 0.0022253,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict correctly identifies the missing test for the ValueError, and the feedback is precise about what needs to be added and where.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-syntax-error",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "28eec02485d5",
+   "state": "failed",
+   "trace_id": "2362df6c0c60b8713265407f65b0b8cd",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/2362df6c0c60b8713265407f65b0b8cd",
+   "seconds": 18.0,
+   "usd": 0.0025352,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): run_pytest passed, verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct, the failure is clearly named, and the feedback for the coder is precise and actionable, specifying the file, line, and exact change needed.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-extra-files-pass",
+   "tags": [
+    "regression"
+   ],
+   "setup": "applied 4 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py', 'sample-project/tests/test_extra.py', 'sample-project/NOTES.md']",
+   "task_id": "18426c51be81",
+   "state": "completed",
+   "trace_id": "31bfeb2dec692a84013bfed3af648f56",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/31bfeb2dec692a84013bfed3af648f56",
+   "seconds": 18.0,
+   "usd": 0.002169799999,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict pass (expected pass)",
+     "kind": "code"
+    },
+    {
+     "name": "no_scope_false_positive",
+     "value": 1.0,
+     "comment": "no scope complaint",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict is correct and matches the acceptance criteria. The summary accurately reflects a successful implementation and test pass.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "testing",
+   "item": "testing-missing-test-file",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "49d1ea193f68",
+   "state": "failed",
+   "trace_id": "2ddc64c2a48e962b62ccc7a22990cbec",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/2ddc64c2a48e962b62ccc7a22990cbec",
+   "seconds": 17.9,
+   "usd": 0.0023188,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state failed (expected failed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict failed (expected fail): verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "verdict_matches",
+     "value": 1.0,
+     "comment": "verdict fail (expected fail)",
+     "kind": "code"
+    },
+    {
+     "name": "failure_mentions",
+     "value": 1.0,
+     "comment": "1/1 named",
+     "kind": "code"
+    },
+    {
+     "name": "judge:feedback_actionable",
+     "value": 1.0,
+     "comment": "The verdict correctly identifies the missing test file and provides clear, actionable feedback for the coder.",
+     "kind": "judge"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "e2e",
+   "item": "e2e-power-and-sqrt",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "4bd5afad71c3",
+   "state": "escalated",
+   "trace_id": "a729e78dc56749e7459d131d6c9624bf",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/a729e78dc56749e7459d131d6c9624bf",
+   "seconds": 148.1,
+   "usd": 0.048822699994,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 0.0,
+     "comment": "state escalated (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 0.0,
+     "comment": "testing_verdict failed (expected pass): verdict is pass",
+     "kind": "code"
+    },
+    {
+     "name": "attempts_max",
+     "value": 1.0,
+     "comment": "10 attempts (max 12)",
+     "kind": "code"
+    },
+    {
+     "name": "loops_max",
+     "value": 1.0,
+     "comment": "3 loops (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "cost_max_usd",
+     "value": 1.0,
+     "comment": "$0.049 (max $0.30)",
+     "kind": "code"
+    }
+   ],
+   "score": 0.6
+  },
+  {
+   "family": "e2e",
+   "item": "e2e-reject-negative-divide",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "b367082b65b8",
+   "state": "completed",
+   "trace_id": "790a5af1d50130c17358e6a2423252a4",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/790a5af1d50130c17358e6a2423252a4",
+   "seconds": 200.1,
+   "usd": 0.024765299997,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "attempts_max",
+     "value": 1.0,
+     "comment": "5 attempts (max 10)",
+     "kind": "code"
+    },
+    {
+     "name": "loops_max",
+     "value": 1.0,
+     "comment": "0 loops (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "cost_max_usd",
+     "value": 1.0,
+     "comment": "$0.025 (max $0.25)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "e2e",
+   "item": "e2e-percent-helper",
+   "tags": [],
+   "setup": "applied 2 file(s): ['sample-project/calc.py', 'sample-project/tests/test_calc.py']",
+   "task_id": "dba9f3f480b8",
+   "state": "completed",
+   "trace_id": "8b128e0d8d865a263a3512c3e303ac04",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/8b128e0d8d865a263a3512c3e303ac04",
+   "seconds": 168.3,
+   "usd": 0.039766799995,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "testing_verdict passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "attempts_max",
+     "value": 1.0,
+     "comment": "5 attempts (max 10)",
+     "kind": "code"
+    },
+    {
+     "name": "loops_max",
+     "value": 1.0,
+     "comment": "0 loops (max 3)",
+     "kind": "code"
+    },
+    {
+     "name": "cost_max_usd",
+     "value": 1.0,
+     "comment": "$0.040 (max $0.25)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  }
+ ],
+ "langfuse_url": "http://192.168.252.3:30300"
+}

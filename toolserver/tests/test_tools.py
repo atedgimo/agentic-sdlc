@@ -5,6 +5,7 @@ underlying function against a temporary workspace.
 """
 
 import shutil
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -117,3 +118,17 @@ def test_seed_script_is_idempotent_and_force_resets(workspace: Path) -> None:
     assert not (workspace / "sample-project" / "junk.txt").exists()
     log = subprocess.run(["git", "log", "--oneline"], cwd=workspace / "sample-project", capture_output=True, text=True, check=True)
     assert len(log.stdout.splitlines()) == 1
+
+
+def test_seed_apply_writes_item_files_and_commits(workspace: Path) -> None:
+    import json
+
+    env = {**os.environ, "WORKSPACE": str(workspace)}
+    files = {"sample-project/calc.py": "def add(a, b):\n    return a + b\n", "sample-project/tests/test_extra.py": "def test_x():\n    assert True\n"}
+    out = subprocess.run([sys.executable, str(ROOT / "src" / "seed.py"), "--force", "--apply", "-"], input=json.dumps(files), env=env, check=True, capture_output=True, text=True).stdout
+    assert "applied 2 file(s)" in out
+    assert (workspace / "sample-project" / "tests" / "test_extra.py").read_text().startswith("def test_x")
+    log = subprocess.run(["git", "log", "--oneline"], cwd=workspace / "sample-project", check=True, capture_output=True, text=True).stdout
+    assert "seed: item files (2)" in log and "seed: sample-project" in log
+    bad = subprocess.run([sys.executable, str(ROOT / "src" / "seed.py"), "--force", "--apply", "-"], input=json.dumps({"../escape.txt": "x"}), env=env, capture_output=True, text=True)
+    assert bad.returncode == 2 and "outside the workspace" in bad.stderr
