@@ -936,6 +936,13 @@ What was built:
      (the item's mean had hidden it behind a rising judge score). Fixed in the prompt (tool paths vs document paths) and in
      the evaluators (clone prefix stripped);
   3. **PASS — no regressions** (`pr-1-d442d13`: pdm 1.0/1.0, architect 1.0/1.0, techlead 1.0/0.70, coder 1.0, testing 1.0/1.0).
+  4. FAIL on judge noise: `testing-extra-files-pass` (a correct **pass** verdict, rightly without feedback) scored 0 on the
+     `feedback_actionable` rubric — the runner now scores that case 1.0 deterministically and the rubric says so;
+  5. FAIL on two model flakes: the Architect wrote the ADR under a file name of its own (`0001-add-power-and-sqrt-functions.json`),
+     the Tech Lead answered without writing `docs/plan.json` at all — the gates were right; the runner gained
+     `--retry-failed N` (the gate uses `RETRIES=1`: items whose task ended in an unexpected state run once more, marked in the report);
+  6. **PASS — no regressions, no retries needed** (`pr-1-b331513`, all nine threshold lines green).
+  Six runs ≈ $0.30 in total; the one comment on the PR was updated in place each time.
 
 ### Step-12 traps
 
@@ -952,6 +959,9 @@ What was built:
   keeps deploys and evaluations apart. The workflow-level `cancel-in-progress` is off for `main`.
 - A workflow-level concurrency group keyed on the ref alone let a doc push **cancel a dispatched deploy** of the same
   branch half-way through its build — the group is now `ci-<event>-<ref>`, and only pushes supersede pushes.
+- A 7-item subset with real models flakes visibly (two of six runs lost an item to a skipped `write_file` or a wrong file
+  name) — re-running the *unexpected-outcome* items once keeps the signal without tripling the bill; a judge rubric that
+  can punish a correct empty answer must be short-circuited in code, not just reworded.
 - A family threshold over the 1–2 items of a regression subset is statistics of one: a single Tech Lead item at 0.8 failed
   `techlead code ≥ 0.85` although nothing had regressed. Thresholds are for full runs; partial runs use the item diff.
 - `bash -e` and `x="$(cmd)"; rc=$?`: the assignment's status is the substitution's, so a non-zero diff exit killed the step —
