@@ -144,3 +144,15 @@ def test_a_correct_pass_verdict_is_not_sent_to_the_feedback_judge():
     bad = {"state": "completed", "attempts": [{"verdict": {"verdict": "fail", "failures": ["x"], "feedback_for_coder": "fix x"}}]}
     assert not _pass_without_feedback(bad, item)
     assert not _pass_without_feedback(ok, Item(id="t", family="testing", input={}, expected={"verdict": "fail"}, judge="feedback_actionable"))
+
+
+def test_needs_retry_only_for_unexpected_outcomes():
+    from eval.run import needs_retry
+
+    coder = Item(id="c", family="coder", input={}, expected={"pytest_pass": True})
+    assert needs_retry(coder, {"error": "TimeoutError: x"})
+    assert needs_retry(coder, {"_task": record(state="failed")})
+    assert not needs_retry(coder, {"_task": record(state="completed")})
+    planted = Item(id="p", family="testing", input={}, expected={"verdict": "fail"})  # a planted bug SHOULD end failed
+    assert not needs_retry(planted, {"_task": record(state="failed")})
+    assert needs_retry(planted, {"_task": record(state="completed")})

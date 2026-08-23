@@ -137,7 +137,7 @@ on the Vertex trial credit; GitHub Actions minutes are free on the self-hosted r
 | Gap | Plan |
 |---|---|
 | ~~no run-to-run diff~~ | done (step 12): `make eval-diff`, posted on the PR by the gate |
-| no repeats / variance | `--repeat 3` in the runner, pass@k per item — later (cost × 3) |
+| repeats / variance | partly (step 12): the gate re-runs items whose outcome was unexpected once (`RETRIES=1`, marked in the report); full pass@k later (cost × k) |
 | no holdout slice | tag `holdout`, excluded from tuning runs, reported separately |
 | L4 is observation only | run the evaluators on every completed strip (the record is already there), score in Langfuse, a "quality" tile on the board |
 | model version is an alias | pin a dated Gemini version in the ModelConfig; full re-baseline on bumps |

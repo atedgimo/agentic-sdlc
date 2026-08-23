@@ -413,12 +413,12 @@ eval-install: ## uv sync the experiments project (langfuse, pyyaml, google-genai
 eval-datasets: ## Push experiments/datasets/*.yaml into Langfuse datasets asdlc/<family> (create-or-update by item id)
 	@cd experiments && set -a && . ../.env && set +a && LANGFUSE_BASE_URL="$${LANGFUSE_BASE_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300}" uv run python -m eval.datasets_sync
 
-eval-run: ## Run FAMILY=all|pdm|architect|techlead|coder|testing|e2e through the cluster (RUN=<name>, LIMIT=<n>, TAG=regression, JUDGE=vertex|fake|none, CONCURRENCY=<n>); report in experiments/runs/
+eval-run: ## Run FAMILY=all|pdm|architect|techlead|coder|testing|e2e through the cluster (RUN=<name>, LIMIT=<n>, TAG=regression, JUDGE=vertex|fake|none, CONCURRENCY=<n>, RETRIES=<n> re-runs items whose outcome was unexpected); report in experiments/runs/
 	@cd experiments && set -a && { [ -f ../.env ] && . ../.env || true; } && set +a && \
 	   ORCH_URL="$${ORCH_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084}" \
 	   LANGFUSE_BASE_URL="$${LANGFUSE_BASE_URL:-http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30300}" \
 	   KUBE_CONTEXT=$(KUBE_CONTEXT) NS=$(NS) PYTHONUNBUFFERED=1 \
-	   uv run python -m eval.run --target cluster --family "$${FAMILY:-all}" $${RUN:+--run "$$RUN"} $${LIMIT:+--limit "$$LIMIT"} $${TAG:+--tag "$$TAG"} $${JUDGE:+--judge "$$JUDGE"} $${CONCURRENCY:+--concurrency "$$CONCURRENCY"}
+	   uv run python -m eval.run --target cluster --family "$${FAMILY:-all}" $${RUN:+--run "$$RUN"} $${LIMIT:+--limit "$$LIMIT"} $${TAG:+--tag "$$TAG"} $${JUDGE:+--judge "$$JUDGE"} $${CONCURRENCY:+--concurrency "$$CONCURRENCY"} $${RETRIES:+--retry-failed "$$RETRIES"}
 
 eval-demo: ## The whole harness for free: demo backend + every family + the fake judge → experiments/runs/<run>.json
 	@FAMILY="$(FAMILY)" LIMIT="$(LIMIT)" RUN="$(RUN)" $(SCRIPTS)/eval-demo.sh
