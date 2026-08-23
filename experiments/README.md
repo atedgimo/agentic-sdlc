@@ -2,6 +2,10 @@
 
 ## Evaluation harness (step 10)
 
+The strategy — the four layers (unit · offline · online on staging · online in production), what triggers which, dataset
+discipline, non-determinism, the release flow — is in [docs/evaluation-strategy.md](../docs/evaluation-strategy.md). This
+section is the how-to.
+
 Three dataset families, as the brief asks: **per-agent** (`pdm`, `architect`, `techlead`, `coder`, `testing`), **end-to-end**
 (`e2e`), and **regression** items inside them (tagged `regression` — every real incident of steps 6–9 became one).
 The items are YAML in [`datasets/`](datasets/) (the source of truth, reviewed with the code) and are mirrored into Langfuse
