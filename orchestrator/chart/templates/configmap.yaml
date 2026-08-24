@@ -7,4 +7,11 @@ metadata:
     {{- include "orchestrator.labels" . | nindent 4 }}
 data:
   pipeline.yaml: |
-    {{- toYaml .Values.graph | nindent 4 }}
+    agents:
+    {{- range $name, $cfg := .Values.graph.agents }}
+      {{ $name }}:
+        {{- /* an empty a2a_url means: the kagent controller path for this release's namespace (the umbrella, step 13) */}}
+        a2a_url: {{ default (printf "http://kagent-controller.kagent.svc.cluster.local:8083/api/a2a/%s/%s/" $.Release.Namespace $name) $cfg.a2a_url }}
+    {{- end }}
+    pipelines:
+      {{- toYaml .Values.graph.pipelines | nindent 6 }}

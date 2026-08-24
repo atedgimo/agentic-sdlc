@@ -27,6 +27,13 @@ from .models import Task
 log = logging.getLogger(__name__)
 CACHE_SECONDS = 30.0
 LAYER_FILTER = {"column": "name", "operator": "contains", "value": "llm-turn", "type": "string"}
+
+
+def env_filter() -> dict[str, Any]:
+    """Step 13: two environments share one Langfuse project — every query sees only its own `environment`
+    (LANGFUSE_TRACING_ENVIRONMENT; unset = "default", which also covers all pre-step-13 traces)."""
+    env = os.environ.get("LANGFUSE_TRACING_ENVIRONMENT") or "default"
+    return {"column": "environment", "operator": "any of", "value": [env], "type": "stringOptions"}
 DEMO_PRICE_PER_TOKEN = 2e-5  # the demo backend has no Langfuse: a flat synthetic price keeps the screens consistent
 _cache: dict[str, tuple[float, Any]] = {}
 
@@ -47,7 +54,7 @@ def metrics_query(since: datetime, until: datetime | None = None, *, metrics: li
         "view": "observations",
         "metrics": metrics or [{"measure": "totalCost", "aggregation": "sum"}, {"measure": "count", "aggregation": "count"}],
         "dimensions": dimensions or [],
-        "filters": [LAYER_FILTER] + (filters or []),
+        "filters": [LAYER_FILTER, env_filter()] + (filters or []),
         "fromTimestamp": _iso(since),
         "toTimestamp": _iso(until),
     }
@@ -242,7 +249,7 @@ async def tool_calls_since(since: datetime, metrics: Metrics = _metrics) -> list
         rows = await _cached("tools:" + since.strftime("%Y-%m-%dT%H"), lambda: metrics({
             "view": "observations", "metrics": [{"measure": "count", "aggregation": "count"}],
             "dimensions": [{"field": "name"}],
-            "filters": [{"column": "type", "operator": "=", "value": "TOOL", "type": "string"}],
+            "filters": [{"column": "type", "operator": "=", "value": "TOOL", "type": "string"}, env_filter()],
             "fromTimestamp": _iso(since), "toTimestamp": _iso(datetime.now(timezone.utc))}))
     except Exception as exc:
         log.warning("langfuse tool-call query failed: %s", exc)

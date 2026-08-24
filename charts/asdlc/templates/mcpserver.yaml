@@ -1,0 +1,46 @@
+{{- $tag := default .Values.toolserver.tag .Values.global.imageTag -}}
+# The ToolServer (kmcp/FastMCP): the agents' MCP tools on /mcp and the step-11 /workspace lifecycle API, on this
+# environment's own PVC. The GitHub Secret ({{ .Values.toolserver.githubSecret }}) comes from `make asdlc-secrets`.
+apiVersion: kagent.dev/v1alpha1
+kind: MCPServer
+metadata:
+  name: toolserver
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kmcp.dev/description: 'ASDLC ToolServer: file/pytest/git tools + the git-backed workspace API'
+  labels:
+    {{- include "asdlc.labels" . | nindent 4 }}
+spec:
+  deployment:
+    cmd: python
+    args: [src/main.py, --transport, http, --host, 0.0.0.0, --port, "3000"]
+    image: "{{ .Values.toolserver.image }}:{{ $tag }}"
+    imagePullPolicy: Never
+    port: 3000
+    env:
+      WORKSPACE: /workspace
+      GIT_AUTHOR_NAME: {{ .Values.toolserver.gitAuthorName }}
+      GIT_AUTHOR_EMAIL: {{ .Values.toolserver.gitAuthorEmail }}
+      GITHUB_TOKEN_FILE: /etc/asdlc/github/token
+      TARGET_REPO_FILE: /etc/asdlc/github/repo
+      PYTHONDONTWRITEBYTECODE: "1"
+    resources:
+      {{- toYaml .Values.toolserver.resources | nindent 6 }}
+    volumes:
+      - name: workspace
+        persistentVolumeClaim:
+          claimName: coder-workspace
+      - name: github
+        secret:
+          secretName: {{ .Values.toolserver.githubSecret }}
+          optional: true
+    volumeMounts:
+      - name: workspace
+        mountPath: /workspace
+      - name: github
+        mountPath: /etc/asdlc/github
+        readOnly: true
+  httpTransport:
+    path: /mcp
+    targetPort: 3000
+  transportType: http

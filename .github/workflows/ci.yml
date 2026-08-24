@@ -135,9 +135,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - name: image tag
+      - name: "image tag + staging target (step 13 — CI owns staging; prod is make promote)"
         id: tag
-        run: echo "tag=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "tag=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          { echo "DEPLOY_ENV=staging"; echo "ORCH_URL=http://$VM_IP:31084"; echo "BOARD_URL=http://$VM_IP:31086"
+            echo "ORCH_NS=asdlc-staging"; echo "AGENTS_NS=asdlc-staging"; echo "NS=asdlc-staging"; } >> "$GITHUB_ENV"
       - name: forget the previous run's GHCR login
         # the runner's ~/.docker/config.json keeps the last job's GITHUB_TOKEN; once expired, Docker still sends it for the
         # PUBLIC ghcr.io/astral-sh/uv pull in the Dockerfiles and GHCR answers "failed to fetch oauth token: denied"
@@ -157,7 +160,8 @@ jobs:
         run: make ci-smoke
       - name: summary
         run: |
-          { echo "## Deployed \`${{ steps.tag.outputs.tag }}\`"; echo
-            for n in orchestrator asdlc-ui; do echo "- $n: helm revision $(helm -n asdlc history $n --max 1 -o json | jq -r '.[0].revision')"; done
-            echo "- toolserver: $(kubectl -n kagent get deploy toolserver -o jsonpath='{.spec.template.spec.containers[0].image}')"
-            echo "- GHCR: ghcr.io/${{ github.repository_owner }}/asdlc-{toolserver,orchestrator,ui}:${{ steps.tag.outputs.tag }}"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "## Deployed \`${{ steps.tag.outputs.tag }}\` → **staging** (asdlc-staging, :31084/:31086)"; echo
+            echo "- release: helm revision $(helm -n asdlc-staging history asdlc-staging --max 1 -o json | jq -r '.[0].revision')"
+            echo "- toolserver: $(kubectl -n asdlc-staging get deploy toolserver -o jsonpath='{.spec.template.spec.containers[0].image}')"
+            echo "- GHCR: ghcr.io/${{ github.repository_owner }}/asdlc-{toolserver,orchestrator,ui}:${{ steps.tag.outputs.tag }}"
+            echo "- promote to prod: \`make promote TAG=${{ steps.tag.outputs.tag }} CONFIRM=yes\`"; } >> "$GITHUB_STEP_SUMMARY"

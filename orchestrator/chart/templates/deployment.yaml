@@ -31,7 +31,7 @@ spec:
       {{- end }}
       containers:
         - name: orchestrator
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          image: "{{ .Values.image.repository }}:{{ default (.Values.image.tag | default .Chart.AppVersion) ((.Values.global | default dict).imageTag) }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - { name: http, containerPort: 8080 }
@@ -42,10 +42,14 @@ spec:
             - { name: OTEL_SERVICE_NAME, value: {{ .Values.otelServiceName | quote }} }
             - { name: LOG_LEVEL,         value: {{ .Values.logLevel | quote }} }
             - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }
-            - { name: AGENTS_NAMESPACE,  value: {{ .Values.rbac.agentsNamespace | quote }} }
-            - { name: WORKSPACE_API_URL, value: {{ .Values.workspace.apiUrl | quote }} }
+            - { name: AGENTS_NAMESPACE,  value: {{ include "orchestrator.agentsNamespace" . | quote }} }
+            - { name: WORKSPACE_API_URL, value: {{ default (printf "http://toolserver.%s.svc.cluster.local:3000" .Release.Namespace) .Values.workspace.apiUrl | quote }} }
             - { name: TARGET_REPO,       value: {{ .Values.workspace.targetRepo | quote }} }
             - { name: TARGET_BASE,       value: {{ .Values.workspace.baseBranch | quote }} }
+            {{- $env := default .Values.environment ((.Values.global | default dict).environment) }}
+            {{- if $env }}
+            - { name: LANGFUSE_TRACING_ENVIRONMENT, value: {{ $env | quote }} }
+            {{- end }}
             {{- if .Values.postgres.enabled }}
             - { name: PGHOST, value: {{ .Values.database.host | default (printf "%s-postgres" .Release.Name) | quote }} }
             - { name: PGPORT, value: {{ .Values.database.port | quote }} }

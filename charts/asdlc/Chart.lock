@@ -1,0 +1,9 @@
+dependencies:
+- name: orchestrator
+  repository: file://../../orchestrator/chart
+  version: 0.1.0
+- name: asdlc-ui
+  repository: file://../../ui/chart
+  version: 0.1.0
+digest: sha256:cfd7d26fd4512887952e20c36a31c9d9ed93816fca3d15f2b4eb4e4659c1b543
+generated: "2026-08-24T20:34:10.383402+03:00"

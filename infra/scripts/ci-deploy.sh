@@ -1,41 +1,37 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# ci-deploy.sh — roll the cluster to IMAGE_TAG (step 12; the deploy job of .github/workflows/ci.yml, also `make ci-deploy`).
-#   orchestrator  helm upgrade --install orchestrator/chart --set image.tag=$IMAGE_TAG (--wait ≤ 5 min)
-#   ui            helm upgrade --install ui/chart           --set image.tag=$IMAGE_TAG (--wait ≤ 3 min)
-#   toolserver    kubectl kustomize toolserver/k8s with the image tag rewritten, then rollout status
-#   agents        kubectl apply -f agents/*/ and wait until Ready
-# Images must already be in the node (make ci-import). The cluster's Secrets (langfuse-keys, orchestrator-postgres,
-# asdlc-target-repo, kagent-google-creds) are created once from the Mac (`make orch-deploy`, `make repo-secret`, …) and are
-# not touched here. Works from the Mac (KUBE_CONTEXT=asdlc) and inside the VM (KUBE_CONTEXT=default).
+# ci-deploy.sh — roll ONE ASDLC environment to IMAGE_TAG with the umbrella chart (step 13).
+#   DEPLOY_ENV=staging (default — what the CI deploy job does on every main push) | prod (make promote)
+#   IMAGE_TAG=sha-<7>  images must already be in the node (make ci-import)
+# The whole environment is one release: agents, ModelConfig, ToolServer (+PVC), orchestrator (+Postgres), board.
+# Secrets come from `make asdlc-secrets ENV=…` (once per environment) and are never touched here.
+# Works from the Mac (KUBE_CONTEXT=asdlc) and inside the VM (KUBE_CONTEXT=default).
 # -----------------------------------------------------------------------------
 . "$(dirname "$0")/lib.sh"
-need kubectl; need helm
+need kubectl; need helm; need jq
 : "${IMAGE_TAG:?IMAGE_TAG=sha-<7> is required}"
-: "${ORCH_NS:=asdlc}"; : "${UI_NS:=asdlc}"
+DEPLOY_ENV="${DEPLOY_ENV:-staging}"
+case "$DEPLOY_ENV" in
+  prod)    REL=asdlc;         ENV_NS=asdlc;         OPORT=30084; BPORT=30086 ;;
+  staging) REL=asdlc-staging; ENV_NS=asdlc-staging; OPORT=31084; BPORT=31086 ;;
+  *) die "DEPLOY_ENV must be staging or prod (got '$DEPLOY_ENV')" ;;
+esac
 KUBECTL="kubectl --context $KUBE_CONTEXT"
 HELM="helm --kube-context $KUBE_CONTEXT"
 cd "$REPO_ROOT"
-for n in toolserver orchestrator ui; do
-  $KUBECTL get nodes >/dev/null || die "cluster unreachable (context $KUBE_CONTEXT)"
-done
+$KUBECTL get nodes >/dev/null || die "cluster unreachable (context $KUBE_CONTEXT)"
 
-log "orchestrator → asdlc/orchestrator:$IMAGE_TAG"
-$HELM dependency update orchestrator/chart >/dev/null
-$HELM upgrade --install orchestrator orchestrator/chart -n "$ORCH_NS" --create-namespace \
-  --set image.repository=asdlc/orchestrator --set image.tag="$IMAGE_TAG" --wait --timeout 5m >/dev/null
-ok "orchestrator revision $($HELM -n "$ORCH_NS" history orchestrator --max 1 -o json | jq -r '.[0].revision')"
+log "$DEPLOY_ENV → $REL (ns $ENV_NS) at $IMAGE_TAG"
+$HELM dependency update charts/asdlc >/dev/null
+$HELM upgrade --install "$REL" charts/asdlc -n "$ENV_NS" --create-namespace \
+  -f "envs/$DEPLOY_ENV.yaml" --set "global.imageTag=$IMAGE_TAG" --wait --timeout 8m >/dev/null
+ok "$REL revision $($HELM -n "$ENV_NS" history "$REL" --max 1 -o json | jq -r '.[0].revision')"
 
-log "ui → asdlc/ui:$IMAGE_TAG"
-$HELM upgrade --install asdlc-ui ui/chart -n "$UI_NS" --create-namespace \
-  --set image.repository=asdlc/ui --set image.tag="$IMAGE_TAG" --wait --timeout 3m >/dev/null
-ok "ui revision $($HELM -n "$UI_NS" history asdlc-ui --max 1 -o json | jq -r '.[0].revision')"
-
-log "toolserver → asdlc/toolserver:$IMAGE_TAG"
-$KUBECTL kustomize toolserver/k8s | sed -E "s#(image: asdlc/toolserver):[A-Za-z0-9._-]+#\1:$IMAGE_TAG#" | $KUBECTL apply -f - >/dev/null
-$KUBECTL -n "$NS" rollout status deploy/toolserver --timeout=240s | tail -1
+log "toolserver rollout (the MCPServer controller rolls it after the spec change)"
+$KUBECTL -n "$ENV_NS" rollout status deploy/toolserver --timeout=240s | tail -1
 
 log "agents"
-$KUBECTL apply -f agents/coder/ -f agents/testing/ -f agents/pdm/ -f agents/architect/ -f agents/techlead/ >/dev/null
-for a in coder testing pdm architect techlead; do $KUBECTL -n "$NS" wait --for=condition=Ready "agent/$a" --timeout=180s >/dev/null && printf '  %-10s Ready\n' "$a"; done
-ok "cluster on $IMAGE_TAG"
+for a in coder testing pdm architect techlead; do
+  $KUBECTL -n "$ENV_NS" wait --for=condition=Ready "agent/$a" --timeout=240s >/dev/null && printf '  %-10s Ready\n' "$a"
+done
+ok "$DEPLOY_ENV on $IMAGE_TAG — orchestrator :$OPORT, board :$BPORT"

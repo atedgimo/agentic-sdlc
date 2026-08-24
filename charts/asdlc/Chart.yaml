@@ -1,0 +1,20 @@
+apiVersion: v2
+name: asdlc
+description: >-
+  ASDLC — the whole platform as one install per environment: the five agents (prompts under files/agents/), the
+  ModelConfig, the ToolServer (MCPServer + workspace PVC), the orchestrator (+ Postgres) and the board. kagent and
+  Langfuse are cluster-wide prerequisites (make kagent-install / langfuse-install) shared by every environment.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords: [asdlc, kagent, agents]
+sources:
+  - https://github.com/atedgimo/agentic-sdlc
+dependencies:
+  - name: orchestrator
+    version: 0.1.0
+    repository: file://../../orchestrator/chart
+  - name: asdlc-ui
+    alias: ui
+    version: 0.1.0
+    repository: file://../../ui/chart

@@ -46,6 +46,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: "target staging (step 13 — evaluations run against the staging environment)"
+        run: |
+          { echo "ORCH_URL=http://$VM_IP:31084"; echo "BOARD_URL=http://$VM_IP:31086"
+            echo "ORCH_NS=asdlc-staging"; echo "AGENTS_NS=asdlc-staging"; echo "NS=asdlc-staging"; } >> "$GITHUB_ENV"
+
       - name: parameters
         id: p
         run: |

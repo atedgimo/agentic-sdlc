@@ -1,6 +1,12 @@
-{{/* Resource name: the release name (so `helm install orchestrator …` yields the plain names used elsewhere). */}}
+{{/* Resource name: the release name (so `helm install orchestrator …` yields the plain names used elsewhere);
+     fullnameOverride pins it under the umbrella chart (step 13), where the release is the environment. */}}
 {{- define "orchestrator.fullname" -}}
-{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- default .Release.Name .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* The agents' namespace: explicit value, else the release namespace (the umbrella co-locates them). */}}
+{{- define "orchestrator.agentsNamespace" -}}
+{{- default .Release.Namespace .Values.rbac.agentsNamespace -}}
 {{- end -}}
 
 {{- define "orchestrator.labels" -}}

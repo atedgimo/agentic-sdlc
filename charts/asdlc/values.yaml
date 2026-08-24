@@ -1,0 +1,86 @@
+# One environment of the ASDLC platform. Install per environment:
+#   helm upgrade --install asdlc-staging charts/asdlc -n asdlc-staging --create-namespace -f envs/staging.yaml
+#   helm upgrade --install asdlc         charts/asdlc -n asdlc         --create-namespace -f envs/prod.yaml
+# (make asdlc-deploy ENV=staging|prod — which also runs `helm dependency update` and passes TAG as global.imageTag)
+# Secrets are NEVER values: `make asdlc-secrets ENV=…` creates them in the environment's namespace beforehand
+# (kagent-google-creds, langfuse-otel, asdlc-target-repo, langfuse-keys, orchestrator-postgres).
+
+global:
+  imageTag: dev            # sha-<7> in CI; wins over every subchart image.tag when set
+  environment: ""          # Langfuse `environment` label: staging sets "staging"; prod stays "" (= default → history continuous)
+
+# The Vertex ModelConfig every agent uses (rendered into the release namespace; the key Secret comes from asdlc-secrets).
+modelConfig:
+  name: gemini-vertex
+  provider: GeminiVertexAI
+  model: gemini-2.5-flash
+  projectID: asdlc-260822-bf60
+  location: us-central1
+  apiKeySecret: kagent-google-creds
+  apiKeySecretKey: credentials.json
+
+# The agent pods' OpenTelemetry export → Langfuse (shared instance; the Basic-auth header lives in Secret `headersSecret`).
+otel:
+  endpoint: http://langfuse-web.langfuse.svc.cluster.local:3000/api/public/otel/v1/traces
+  headersSecret: langfuse-otel
+
+# The ToolServer: the agents' MCP tools + the /workspace lifecycle API (step 11) on the environment's own PVC.
+toolserver:
+  image: asdlc/toolserver
+  tag: dev                 # global.imageTag wins when set
+  pvcSize: 1Gi
+  githubSecret: asdlc-target-repo
+  gitAuthorName: asdlc-coder
+  gitAuthorEmail: coder@asdlc.local
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+# The five agents. Prompts live in files/agents/<name>.md — edit them there; tools/approvals here.
+agents:
+  pdm:
+    enabled: true
+    description: Turns a feature request into a testable specification (user stories, acceptance criteria, constraints).
+    tools: [list_files, read_file, write_file]
+  architect:
+    enabled: true
+    description: Produces an ADR (options, tradeoffs, decision, interfaces, risks) for a specification.
+    tools: [list_files, read_file, write_file]
+  techlead:
+    enabled: true
+    description: Breaks an ADR into bounded, checkable coding tasks (files allowed, acceptance criteria, order) and standards.
+    tools: [list_files, read_file, write_file]
+  coder:
+    enabled: true
+    description: Implements one bounded coding task in the shared workspace using file and pytest tools.
+    tools: [list_files, read_file, write_file, run_pytest, git_commit]
+    requireApproval: [git_commit]   # step 8: kagent pauses the run; the orchestrator or the board answers
+    otelTracingEnabled: true        # the Coder pod exports its own OTel spans (step 3) — kept as it always was
+  testing:
+    enabled: true
+    description: Verifies another agent's work against acceptance criteria by running the tests; read-only; returns a JSON verdict.
+    tools: [list_files, read_file, run_pytest, git_diff, git_log]
+
+# ---- subchart wiring (identical for every environment; env files set only ports and the environment label) ----------
+orchestrator:
+  fullnameOverride: orchestrator          # stable in-namespace names; prod re-attaches its kept PVCs
+  environment: ""                         # set from global by the deployment template; kept for standalone installs
+  database:
+    host: orchestrator-postgres
+  postgres:
+    fullnameOverride: orchestrator-postgres
+  rbac:
+    agentsNamespace: ""                   # "" → the release namespace (the agents live next to the orchestrator now)
+  workspace:
+    apiUrl: ""                            # "" → http://toolserver.<release namespace>.svc.cluster.local:3000
+  graph:
+    agents:                               # "" → the kagent controller path for the release namespace
+      pdm: { a2a_url: "" }
+      architect: { a2a_url: "" }
+      techlead: { a2a_url: "" }
+      coder: { a2a_url: "" }
+      testing: { a2a_url: "" }
+
+ui:
+  fullnameOverride: board
+  orchestratorUrl: ""                     # "" → http://orchestrator.<release namespace>.svc.cluster.local:8080

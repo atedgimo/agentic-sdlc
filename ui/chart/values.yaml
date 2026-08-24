@@ -1,4 +1,5 @@
 # The live UI: one nginx pod serving the React build and proxying /api/ to the orchestrator.
+fullnameOverride: ""         # step 13: the umbrella sets "board"
 image:
   repository: asdlc/ui
   tag: dev

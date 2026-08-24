@@ -1,0 +1,14 @@
+# The environment's workspace: one git clone per task under /workspace/tasks/<task-id> (step 11). Cache — the target
+# repository is the source of truth — so no keep policy.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: coder-workspace
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "asdlc.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.toolserver.pvcSize }}
