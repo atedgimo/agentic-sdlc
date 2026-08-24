@@ -463,7 +463,8 @@ ci-up: guard runner-install eval-gate-on ## Everything for step 12 on the host s
 
 ASDLC_ENV_CASE = case "$(ENV)" in prod) rel=asdlc; ns=asdlc; oport=30084; bport=30086;; staging|"") rel=asdlc-staging; ns=asdlc-staging; oport=31084; bport=31086;; *) echo "ENV must be staging or prod"; exit 2;; esac
 
-asdlc-lint: ## helm dependency update + lint + render charts/asdlc with both env files
+asdlc-lint: ## helm dependency update (innermost first) + lint + render charts/asdlc with both env files
+	@helm dependency update orchestrator/chart >/dev/null
 	@helm dependency update charts/asdlc >/dev/null
 	@helm lint charts/asdlc
 	@for e in staging prod; do helm template asdlc-$$e charts/asdlc -n asdlc-$$e -f envs/$$e.yaml >/dev/null && echo "envs/$$e.yaml renders"; done
