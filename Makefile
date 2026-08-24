@@ -154,24 +154,19 @@ toolserver-manifest: ## Regenerate toolserver/k8s/base/mcpserver.yaml with `kmcp
 	   --port 3000 --no-inspector --dry-run -o toolserver/k8s/base/mcpserver.yaml
 	@echo "wrote toolserver/k8s/base/mcpserver.yaml (kustomize patch in toolserver/k8s/ adds the workspace volume)"
 
-toolserver-deploy: ## Apply PVC + MCPServer (kustomize) and wait for the pod; show discovered tools
-	@$(KUBECTL) apply -k toolserver/k8s
-	@$(KUBECTL) -n $(NS) rollout status deploy/toolserver --timeout=180s
-	@echo; $(KUBECTL) -n $(NS) get mcpserver,remotemcpserver 2>/dev/null
-	@echo; echo "discovered tools:"; $(KUBECTL) -n $(NS) get remotemcpserver toolserver -o jsonpath='{range .status.discoveredTools[*]}{"  - "}{.name}{"\n"}{end}' 2>/dev/null || true
+toolserver-deploy: ## (step 13: the umbrella renders the MCPServer per environment) — deploy prod
+	@echo "the ToolServer lives in charts/asdlc since step 13 — deploying prod"; $(MAKE) asdlc-deploy ENV=prod
 
-toolserver-redeploy: toolserver-build toolserver-load ## Rebuild, reload and restart the ToolServer
-	@$(KUBECTL) -n $(NS) rollout restart deploy/toolserver
-	@$(KUBECTL) -n $(NS) rollout status deploy/toolserver --timeout=180s
+toolserver-redeploy: dev-roll ## Rebuild all three images at the current sha and roll PROD onto them (the step-13 dev loop)
 
-workspace-reset: ## Re-seed /workspace/sample-project (fresh git repo, 2 failing tests)
-	@$(KUBECTL) -n $(NS) exec deploy/toolserver -- python src/seed.py --force
+workspace-reset: ## (obsolete since step 11) each task clones the target repo; evaluation items seed via TaskSpec.setup
+	@echo "nothing to reset: tasks run on their own clones of the target repo (step 11); eval items carry their files"
 
-workspace-shell: ## Shell inside the ToolServer pod (workspace at /workspace)
-	@$(KUBECTL) -n $(NS) exec -it deploy/toolserver -- bash
+workspace-shell: ## Shell inside PROD's ToolServer pod (workspace at /workspace; ENV=staging for the other)
+	@ns=$$([ "$(ENV)" = staging ] && echo asdlc-staging || echo asdlc); $(KUBECTL) -n $$ns exec -it deploy/toolserver -- bash
 
-workspace-pytest: ## Run pytest on /workspace/sample-project inside the ToolServer pod
-	@$(KUBECTL) -n $(NS) exec deploy/toolserver -- sh -c 'cd /workspace/sample-project && PYTHONPATH=. python -m pytest -q -p no:cacheprovider && git log --oneline | head -5'
+workspace-pytest: ## (obsolete since step 11) the seed project lives on the target repo; see make workspace-clones
+	@echo "obsolete: run tests inside a task clone (make workspace-shell, then cd /workspace/tasks/<id>)"
 
 coder-apply: ## (step 13: agents live in charts/asdlc) Re-render prod — edit charts/asdlc/files/agents/coder.md, then this
 	@echo "agents moved into charts/asdlc (step 13) — deploying prod"; $(MAKE) asdlc-deploy ENV=prod
@@ -239,13 +234,8 @@ orch-template: ## Render the orchestrator chart to stdout (what `orch-deploy` wo
 orch-deps: ## Fetch the chart's subcharts (postgres) into orchestrator/chart/charts (helm dependency update)
 	@$(HELM) dependency update orchestrator/chart >/dev/null && ls orchestrator/chart/charts
 
-orch-deploy: orch-deps ## Secrets (langfuse-keys, orchestrator-postgres) + helm upgrade --install orchestrator/chart (--wait ≤5 min) + /healthz
-	@$(SCRIPTS)/langfuse-keys-secret.sh
-	@$(SCRIPTS)/orch-db-secret.sh
-	@$(HELM) upgrade --install orchestrator orchestrator/chart -n $(ORCH_NS) --create-namespace \
-	   --set image.repository=$(word 1,$(subst :, ,$(ORCH_IMAGE))) --set image.tag=$(word 2,$(subst :, ,$(ORCH_IMAGE))) \
-	   --wait --timeout 5m
-	@echo; curl -s -m 10 "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/healthz"; echo
+orch-deploy: ## (step 13) prod is one umbrella release — secrets + deploy through it
+	@echo "the orchestrator deploys through charts/asdlc since step 13"; $(MAKE) asdlc-secrets ENV=prod; $(MAKE) asdlc-deploy ENV=prod
 
 orch-uninstall: ## helm uninstall the orchestrator (the state PVC is kept: helm.sh/resource-policy keep)
 	@$(HELM) -n $(ORCH_NS) uninstall orchestrator
@@ -253,9 +243,7 @@ orch-uninstall: ## helm uninstall the orchestrator (the state PVC is kept: helm.
 orch-ui: ## Print the built-in UI address (NodePort 30084)
 	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/   (API docs: /docs)"
 
-orch-redeploy: orch-build orch-load ## Rebuild, reload and restart the orchestrator
-	@$(KUBECTL) -n $(ORCH_NS) rollout restart deploy/orchestrator
-	@$(KUBECTL) -n $(ORCH_NS) rollout status deploy/orchestrator --timeout=180s
+orch-redeploy: dev-roll ## Rebuild all three images at the current sha and roll PROD onto them (the step-13 dev loop)
 
 orch-status: ## Pods, PVC and Services of the orchestrator
 	@$(KUBECTL) -n $(ORCH_NS) get pods,pvc,svc
@@ -370,15 +358,10 @@ board-load: ## Load the UI image into the k3s node
 board-lint: ## helm template ui/chart
 	@$(HELM) template asdlc-ui ui/chart -n $(UI_NS) >/dev/null && echo "chart renders"
 
-board-deploy: ## helm upgrade --install asdlc-ui ui/chart (Deployment + NodePort 30086, --wait ≤3 min) and print the address
-	@$(HELM) upgrade --install asdlc-ui ui/chart -n $(UI_NS) --create-namespace \
-	   --set image.repository=$(word 1,$(subst :, ,$(UI_IMAGE))) --set image.tag=$(word 2,$(subst :, ,$(UI_IMAGE))) \
-	   --wait --timeout 3m
-	@$(MAKE) board-url
+board-deploy: ## (step 13) the board deploys through charts/asdlc — deploy prod and print the address
+	@echo "the board deploys through charts/asdlc since step 13"; $(MAKE) asdlc-deploy ENV=prod; $(MAKE) board-url
 
-board-redeploy: board-build board-load ## Rebuild + reload the image and restart the UI pod
-	@$(KUBECTL) -n $(UI_NS) rollout restart deploy/asdlc-ui
-	@$(KUBECTL) -n $(UI_NS) rollout status deploy/asdlc-ui --timeout=120s
+board-redeploy: dev-roll ## Rebuild all three images at the current sha and roll PROD onto them (the step-13 dev loop)
 
 board-url: ## Print the strip board address (NodePort 30086)
 	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30086"
@@ -433,16 +416,14 @@ export TARGET_REPO
 repo-create: ## Create the private target repository TARGET_REPO on GitHub (gh) and push the sample calculator as main — outward action: needs CONFIRM=yes
 	@CONFIRM="$(CONFIRM)" $(SCRIPTS)/repo-create.sh
 
-repo-secret: ## Secret kagent/asdlc-target-repo (token + repo) from .env GITHUB_TARGET_TOKEN / TARGET_REPO, then restart the ToolServer so it mounts it
-	@$(SCRIPTS)/repo-secret.sh
-	@$(KUBECTL) -n $(NS) rollout restart deploy/toolserver >/dev/null
-	@$(KUBECTL) -n $(NS) rollout status deploy/toolserver --timeout=180s
+repo-secret: ## (step 13) the target-repo Secret is per environment now — created by make asdlc-secrets ENV=staging|prod
+	@echo "use: make asdlc-secrets ENV=staging|prod   (creates asdlc-target-repo in the environment's namespace)"
 
 workspace-health: ## Can the ToolServer reach the target repository with its token? (orchestrator GET /workspace → ToolServer /workspace/health)
 	@curl -s -m 40 "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/workspace" | jq .
 
-workspace-clones: ## List the per-task clones on the PVC (/workspace/tasks/<task-id>) with their branch and last commit
-	@$(KUBECTL) -n $(NS) exec deploy/toolserver -- sh -c 'for d in /workspace/tasks/*/; do [ -d "$$d/.git" ] || continue; printf "%-44s %s\n" "$$d" "$$(git -C "$$d" log --oneline -1 2>/dev/null)"; done; [ -d /workspace/tasks ] || echo "no clones yet"'
+workspace-clones: ## List PROD's per-task clones (ENV=staging for the other environment)
+	@ns=$$([ "$(ENV)" = staging ] && echo asdlc-staging || echo asdlc); $(KUBECTL) -n $$ns exec deploy/toolserver -- sh -c 'for d in /workspace/tasks/*/; do [ -d "$$d/.git" ] || continue; printf "%-44s %s\n" "$$d" "$$(git -C "$$d" log --oneline -1 2>/dev/null)"; done; [ -d /workspace/tasks ] || echo "no clones yet"'
 
 workspace-gc: ## Remove the clones of finished tasks (completed / failed / cancelled) untouched for HOURS (default 24); the remote branches stay
 	@curl -s -m 120 -X POST "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30084/workspace/gc?hours=$${HOURS:-24}" | jq .
@@ -456,7 +437,7 @@ memory: ## Print the project notes the prompts carry (PROJECT=sample-project); a
 git-smoke: ## Live: a code task on its own clone → accepted work pushed to asdlc/<id> → draft PR (REJECT=1: the first attempt is rejected and rolled back first; SMOKE_GOAL='…') ≈ $0.02
 	@REJECT="$(REJECT)" GOAL="$(SMOKE_GOAL)" $(SCRIPTS)/git-smoke.sh
 
-git-up: toolserver-test toolserver-redeploy toolserver-deploy repo-secret orch-test orch-redeploy orch-deploy testing-apply hitl-apply board-redeploy git-smoke ## Everything for step 11 after `make repo-create CONFIRM=yes` and the PAT in .env
+git-up: toolserver-test orch-test dev-roll git-smoke ## Step 11 verification on the umbrella world: tests, roll prod at the current sha, live smoke
 
 ##@ CI/CD (step 12): cloud CI for the free layers, a self-hosted runner in the VM for the eval gate and the deploys
 
@@ -543,6 +524,10 @@ asdlc-uninstall: ## Remove the ENV=staging|prod release (PVCs with keep policy s
 
 asdlc-migrate: ## One-time: move PROD onto the umbrella (keeps the task history) — TAG=sha-<7> CONFIRM=yes
 	@TAG="$(TAG)" CONFIRM="$(CONFIRM)" $(SCRIPTS)/asdlc-migrate.sh
+
+dev-roll: ## Build all three images at the current commit and roll PROD onto them (uncommitted changes: commit first — the tag is the sha)
+	@$(MAKE) ci-build ci-import IMAGE_TAG=$(IMAGE_TAG)
+	@$(MAKE) asdlc-deploy ENV=prod TAG=$(IMAGE_TAG)
 
 promote: ## Roll PROD to TAG=sha-<7> (a tag staging already runs) and smoke it — CONFIRM=yes
 	@test "$(CONFIRM)" = yes || { echo "promoting to prod — re-run with CONFIRM=yes"; exit 1; }

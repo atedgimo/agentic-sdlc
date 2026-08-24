@@ -193,7 +193,10 @@ links) are the acceptance tests for the new layout.
 10. Evaluation and dataset — Langfuse datasets + experiments + evaluators (see "Evaluation and Dataset")
 11. Git-backed workspace — per-task clones of the user's target repo, accepted work pushed, rollback of rejected attempts, draft PRs, local project memory (see "Git-Backed Workspace") — done
 12. CI/CD — eval gate + deploy pipeline as described above (depends on 10 and 11) — done
-13. Unifying Helm chart into a single `helm install`
+13. Unifying Helm chart into a single `helm install` — done: `charts/asdlc` renders one whole environment (agents with
+    prompts as chart files, ModelConfig, ToolServer + PVC, orchestrator + Postgres, board) per namespace; installed twice
+    (staging `asdlc-staging` :31084/:31086 for CI and the eval gate, prod `asdlc` :30084/:30086 for promoted tags);
+    kagent + Langfuse stay shared prerequisites, environments separated in Langfuse by the `environment` label
 14. Release readiness — delete redundant or unused files; run a security review, a frontend review and an architecture review
     and fix what they find; arrange all documentation (a top-level README that explains the project, its structure, how to
     run it, every component's README consistent); publish as an MIT-licensed project (LICENSE, headers where customary)

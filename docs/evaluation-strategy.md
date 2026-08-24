@@ -35,7 +35,7 @@ Results: `experiments/runs/demo-<timestamp>.md`; in CI the `eval-demo` job (repo
 agents are *not* the agents under test — a failure here is a harness or orchestration bug, never a prompt problem; a pass
 says nothing about the model.
 
-**L3 — online evals** (the orchestrator is the harness: each item becomes a task = one Langfuse trace on its own clone)
+**L3 — online evals** (the orchestrator is the harness: each item becomes a task = one Langfuse trace on its own clone; since step 13 they run against **staging**, `:31084`, labelled `environment=staging`)
 
 ```
 make eval-run FAMILY=all|pdm|architect|techlead|coder|testing|e2e RUN=<name> [TAG=regression] [LIMIT=n] [CONCURRENCY=4] [JUDGE=vertex|fake|none]
@@ -141,5 +141,5 @@ on the Vertex trial credit; GitHub Actions minutes are free on the self-hosted r
 | no holdout slice | tag `holdout`, excluded from tuning runs, reported separately |
 | L4 is observation only | run the evaluators on every completed strip (the record is already there), score in Langfuse, a "quality" tile on the board |
 | model version is an alias | pin a dated Gemini version in the ModelConfig; full re-baseline on bumps |
-| staging = prod | two releases of the umbrella chart — step 13 |
+| ~~staging = prod~~ | done (step 13): two releases of `charts/asdlc` — CI and the gate own staging (`environment=staging` in Langfuse), prod gets promoted tags |
 | ~~L1–L3 are run by hand~~ | done (step 12): cloud CI for L1/L2, the VM runner for L3 (switchable) and the deploys |
