@@ -22,6 +22,9 @@ cd "$REPO_ROOT"
 $KUBECTL get nodes >/dev/null || die "cluster unreachable (context $KUBE_CONTEXT)"
 
 log "$DEPLOY_ENV → $REL (ns $ENV_NS) at $IMAGE_TAG"
+# innermost chart first: the orchestrator's own postgres dependency is a gitignored .tgz — packaging the umbrella
+# before fetching it ships an orchestrator subchart WITHOUT Postgres and helm deletes the StatefulSet (learned live)
+$HELM dependency update orchestrator/chart >/dev/null
 $HELM dependency update charts/asdlc >/dev/null
 $HELM upgrade --install "$REL" charts/asdlc -n "$ENV_NS" --create-namespace \
   -f "envs/$DEPLOY_ENV.yaml" --set "global.imageTag=$IMAGE_TAG" --wait --timeout 8m >/dev/null
