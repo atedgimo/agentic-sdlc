@@ -48,6 +48,9 @@ class NullWorkspace:
     async def status(self, task_id: str) -> dict[str, Any]:
         raise WorkspaceError("workspace API not configured")
 
+    async def list(self) -> list[dict[str, Any]]:
+        raise WorkspaceError("workspace API not configured")
+
     async def pull_request(self, task_id: str, title: str, body: str, base: str | None = None, draft: bool = True) -> dict[str, Any]:
         raise WorkspaceError("workspace API not configured")
 
@@ -97,6 +100,9 @@ class WorkspaceClient(NullWorkspace):
     async def status(self, task_id: str) -> dict[str, Any]:
         return await self._call("GET", f"/workspace/tasks/{task_id}")
 
+    async def list(self) -> list[dict[str, Any]]:
+        return list((await self._call("GET", "/workspace/tasks")).get("tasks") or [])
+
     async def pull_request(self, task_id: str, title: str, body: str, base: str | None = None, draft: bool = True) -> dict[str, Any]:
         payload: dict[str, Any] = {"title": title, "body": body, "draft": draft}
         if base:
@@ -127,6 +133,7 @@ class FakeWorkspace(NullWorkspace):
         self.pushed: dict[str, str] = {}
         self.prs: dict[str, dict[str, Any]] = {}
         self.removed: set[str] = set()
+        self.modified: dict[str, float] = {}
         self._n = 0
 
     def _next(self) -> str:
@@ -146,8 +153,11 @@ class FakeWorkspace(NullWorkspace):
 
     async def create(self, task_id: str, repo: str | None = None, base: str | None = None) -> dict[str, Any]:
         self._record("create", task_id, repo=repo, base=base)
+        import time as _time
+
         self.heads[task_id] = self._next()
         self.files[task_id] = {}
+        self.modified[task_id] = _time.time()
         return {"task_id": task_id, "dir": f"tasks/{task_id}", "branch": self._branch(task_id), "base": base or self.base,
                 "repo": repo or self.repo, "head": self.heads[task_id], "branch_url": self._url(task_id)}
 
@@ -177,6 +187,13 @@ class FakeWorkspace(NullWorkspace):
         self._record("status", task_id)
         return {"task_id": task_id, "dir": f"tasks/{task_id}", "repo": self.repo, "branch": self._branch(task_id), "head": self.heads.get(task_id),
                 "dirty": False, "ahead": 0, "pushed": self._branch(task_id) in self.pushed, "branch_url": self._url(task_id)}
+
+    async def list(self) -> list[dict[str, Any]]:
+        import time as _time
+
+        self.calls.append(("list", "", {}))
+        return [{"task_id": tid, "dir": f"tasks/{tid}", "modified": self.modified.get(tid, _time.time())}
+                for tid in self.heads if tid not in self.removed]
 
     async def pull_request(self, task_id: str, title: str, body: str, base: str | None = None, draft: bool = True) -> dict[str, Any]:
         self._record("pr", task_id, title=title, body=body, base=base, draft=draft)

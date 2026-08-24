@@ -39,6 +39,7 @@ spec:
             - { name: STATE_PATH,        value: /state/tasks.json }
             - { name: PIPELINE_PATH,     value: /config/pipeline.yaml }
             - { name: CODER_MODEL,       value: {{ .Values.coderModel | quote }} }
+            - { name: LANGFUSE_PROJECT_ID, value: {{ .Values.langfuse.projectId | quote }} }
             - { name: OTEL_SERVICE_NAME, value: {{ .Values.otelServiceName | quote }} }
             - { name: LOG_LEVEL,         value: {{ .Values.logLevel | quote }} }
             - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }

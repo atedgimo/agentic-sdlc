@@ -25,6 +25,7 @@ state:
 langfuse:
   secretName: langfuse-keys  # created by infra/scripts/langfuse-keys-secret.sh; all keys optional
   baseUrl: http://langfuse-web.langfuse.svc.cluster.local:3000
+  projectId: asdlc           # trace links are built from this — must match the real Langfuse project id
 
 # Step 9: the Agents page reads the kagent objects (Agents, ModelConfigs, MCPServers, Deployments) in this namespace
 # through the orchestrator's ServiceAccount (Role + RoleBinding there).

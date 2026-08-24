@@ -5,3 +5,5 @@ playwright-report
 e2e
 chart
 *.md
+test-results-live
+playwright.live.config.ts

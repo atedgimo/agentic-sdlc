@@ -133,26 +133,10 @@ smoke-test: ## Invoke the hello agent once — the step-1 exit criterion (AGENT=
 
 ##@ Coder (step 2): ToolServer via kmcp + Coder agent
 
-TOOLSERVER_IMAGE ?= asdlc/toolserver:dev
 TASK ?= In sample-project, make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.
-
-kmcp-cli: ## Install the kmcp CLI (kagent's MCP server tooling) into /opt/homebrew/bin if missing
-	@command -v kmcp >/dev/null && echo "kmcp already installed: $$(kmcp --version)" || \
-	 (curl -fsSL https://raw.githubusercontent.com/kagent-dev/kmcp/refs/heads/main/scripts/get-kmcp.sh | KMCP_INSTALL_DIR=/opt/homebrew/bin bash -s -- --no-sudo)
 
 toolserver-test: ## Run the ToolServer unit tests on the host (uv)
 	@cd toolserver && uv run pytest -q
-
-toolserver-build: ## Build the ToolServer image with kmcp (Docker, linux/arm64)
-	@kmcp build --project-dir toolserver -t $(TOOLSERVER_IMAGE) --platform linux/arm64
-
-toolserver-load: ## Load the image into the k3s node (docker save → multipass transfer → ctr import)
-	@IMAGE=$(TOOLSERVER_IMAGE) $(SCRIPTS)/image-load.sh
-
-toolserver-manifest: ## Regenerate toolserver/k8s/base/mcpserver.yaml with `kmcp deploy --dry-run`
-	@kmcp deploy --file toolserver/kmcp.yaml --image $(TOOLSERVER_IMAGE) --namespace $(NS) --transport http \
-	   --port 3000 --no-inspector --dry-run -o toolserver/k8s/base/mcpserver.yaml
-	@echo "wrote toolserver/k8s/base/mcpserver.yaml (kustomize patch in toolserver/k8s/ adds the workspace volume)"
 
 toolserver-deploy: ## (step 13: the umbrella renders the MCPServer per environment) — deploy prod
 	@echo "the ToolServer lives in charts/asdlc since step 13 — deploying prod"; $(MAKE) asdlc-deploy ENV=prod
@@ -171,10 +155,7 @@ workspace-pytest: ## (obsolete since step 11) the seed project lives on the targ
 coder-apply: ## (step 13: agents live in charts/asdlc) Re-render prod — edit charts/asdlc/files/agents/coder.md, then this
 	@echo "agents moved into charts/asdlc (step 13) — deploying prod"; $(MAKE) asdlc-deploy ENV=prod
 
-coder-task: ## Give the Coder one task (TASK="..." to override) — the step-2 exit criterion
-	@AGENT=coder INVOKE_TIMEOUT=5m PROMPT="$(TASK)" $(SCRIPTS)/smoke-test.sh
-
-coder-up: kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-deploy workspace-reset coder-apply coder-task ## Everything for step 2, in order
+coder-up: toolserver-test dev-roll git-smoke ## Step-2 spirit on the umbrella world: tool tests, roll prod, one live coding task
 
 ##@ Langfuse (step 3): self-hosted tracing on the same k3s
 
@@ -211,18 +192,11 @@ langfuse-up: langfuse-install langfuse-models langfuse-otel trace-test ## Everyt
 
 ##@ Orchestrator (step 4): deterministic service driving agents over A2A
 
-ORCH_IMAGE ?= asdlc/orchestrator:dev
-ORCH_NS    ?= asdlc
+ORCH_NS ?= asdlc
 GOAL ?= make all tests in tests/test_calc.py pass by editing calc.py only (do not touch the tests). Run the tests after each change. When they pass, commit with a clear message and report what you changed.
 
 orch-test: ## Run the orchestrator's offline tests (FakeA2A on a real fixture; no cluster needed)
 	@cd orchestrator && uv run pytest -q
-
-orch-build: ## Build the orchestrator image (hand-written Dockerfile, linux/arm64)
-	@docker build --platform linux/arm64 -t $(ORCH_IMAGE) orchestrator
-
-orch-load: ## Load the orchestrator image into the k3s node
-	@IMAGE=$(ORCH_IMAGE) $(SCRIPTS)/image-load.sh
 
 orch-lint: ## helm lint + offline render of orchestrator/chart (no cluster changes)
 	@helm lint orchestrator/chart
@@ -230,9 +204,6 @@ orch-lint: ## helm lint + offline render of orchestrator/chart (no cluster chang
 
 orch-template: ## Render the orchestrator chart to stdout (what `orch-deploy` would apply)
 	@$(HELM) template orchestrator orchestrator/chart -n $(ORCH_NS)
-
-orch-deps: ## Fetch the chart's subcharts (postgres) into orchestrator/chart/charts (helm dependency update)
-	@$(HELM) dependency update orchestrator/chart >/dev/null && ls orchestrator/chart/charts
 
 orch-deploy: ## (step 13) prod is one umbrella release — secrets + deploy through it
 	@echo "the orchestrator deploys through charts/asdlc since step 13"; $(MAKE) asdlc-secrets ENV=prod; $(MAKE) asdlc-deploy ENV=prod
@@ -269,7 +240,7 @@ testing-apply: ## (step 13: agents live in charts/asdlc) Re-render prod — edit
 loop-demo: ## Escalation demo: an impossible goal with MAX_LOOPS=1 → the task ends `escalated` with feedback
 	@GOAL="Make every test in tests/ pass WITHOUT creating, editing or deleting any file (you are not allowed to call write_file). Run the tests and report." MAX_LOOPS=1 $(SCRIPTS)/orch-task.sh || true
 
-orch-up: orch-test orch-lint orch-build orch-load testing-apply orch-deploy workspace-reset orch-task ## Everything for steps 4–5, in order
+orch-up: orch-test orch-lint dev-roll ## Steps 4–5 spirit on the umbrella world: tests, chart lint, roll prod
 
 ##@ Feature pipeline (step 6): PDM → Architect → Tech Lead → Coder ↔ Testing, with human approvals
 
@@ -323,7 +294,6 @@ dbgate-logs: ## Last 40 log lines of DbGate
 	@$(KUBECTL) -n $(ORCH_NS) logs deploy/dbgate --tail=40
 
 # ---- Live UI (step 7) -------------------------------------------------------
-UI_IMAGE ?= asdlc/ui:dev
 UI_NS    ?= $(ORCH_NS)
 
 ##@ Live UI (step 7): the strip board — SSE live updates, HITL rail, cost ticker, trace links
@@ -349,12 +319,6 @@ board-e2e: ## Playwright (headless Chromium) against the demo backend: SSE no-re
 board-smoke: ## Live smoke on the deployed board: file requests/add-power-and-sqrt.md, watch PDM status lines, approve the spec, check trace link + cost (≈ $0.02)
 	@cd ui && BOARD_URL=http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30086 npx playwright test -c playwright.live.config.ts
 
-board-build: ## Build the UI image (node build → nginx serving dist + proxying /api), linux/arm64
-	@docker build --platform linux/arm64 -t $(UI_IMAGE) ui
-
-board-load: ## Load the UI image into the k3s node
-	@IMAGE=$(UI_IMAGE) $(SCRIPTS)/image-load.sh
-
 board-lint: ## helm template ui/chart
 	@$(HELM) template asdlc-ui ui/chart -n $(UI_NS) >/dev/null && echo "chart renders"
 
@@ -366,13 +330,13 @@ board-redeploy: dev-roll ## Rebuild all three images at the current sha and roll
 board-url: ## Print the strip board address (NodePort 30086)
 	@echo "http://$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'):30086"
 
-board-logs: ## Last 40 log lines of the UI pod (nginx)
-	@$(KUBECTL) -n $(UI_NS) logs deploy/asdlc-ui --tail=40
+board-logs: ## Last 40 log lines of PROD's board pod (nginx; ENV=staging for the other environment)
+	@ns=$$([ "$(ENV)" = staging ] && echo asdlc-staging || echo asdlc); $(KUBECTL) -n $$ns logs deploy/board --tail=40
 
-board-uninstall: ## Remove the UI release
-	@$(HELM) -n $(UI_NS) uninstall asdlc-ui
+board-uninstall: ## (step 13) the board is part of the environment release — remove the whole environment instead
+	@echo "the board deploys inside charts/asdlc — use: make asdlc-uninstall ENV=staging|prod CONFIRM=yes"
 
-board-up: board-install board-typecheck board-e2e board-build board-load board-deploy ## Everything for step 7, in order
+board-up: board-install board-typecheck board-e2e dev-roll ## Step-7 spirit: install, typecheck, e2e, roll prod
 
 ##@ HITL (step 8): tool-approval gates (kagent requireApproval) cascading to the board
 
@@ -550,11 +514,13 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         k3s-install k3s-uninstall kubeconfig cluster-status hubble \
         kagent-cli kagent-install kagent-uninstall kagent-status dashboard ui-url \
         apply apply-openrouter smoke-test up down nuke \
-        kmcp-cli toolserver-test toolserver-build toolserver-load toolserver-manifest toolserver-deploy \
-        toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-task coder-up \
+        toolserver-test toolserver-deploy toolserver-redeploy workspace-reset workspace-shell workspace-pytest coder-apply coder-up \
         langfuse-install langfuse-models langfuse-status langfuse-url langfuse-uninstall langfuse-otel trace-test langfuse-up \
-        orch-test orch-lint orch-template orch-build orch-load orch-deps orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task \
+        orch-test orch-lint orch-template orch-deploy orch-uninstall orch-ui orch-redeploy orch-status orch-logs orch-url orch-task \
         orch-test-db orch-db-shell testing-apply loop-demo orch-up dbgate-deploy dbgate-url dbgate-logs \
         vertex-setup vertex-secret vertex-probe agents-apply feature pending approve changes retry cancel feature-demo \
-        board-install board-demo board-dev board-dev-cluster board-typecheck board-e2e board-build board-load board-lint board-deploy board-redeploy board-url board-logs board-uninstall board-smoke board-up \
-        hitl-apply hitl-smoke eval-install eval-datasets eval-run eval-demo eval-report eval-test eval-up
+        board-install board-demo board-dev board-dev-cluster board-typecheck board-e2e board-lint board-deploy board-redeploy board-url board-logs board-uninstall board-smoke board-up \
+        hitl-apply hitl-smoke eval-install eval-datasets eval-run eval-demo eval-report eval-test eval-up \
+        guard eval-diff eval-baseline eval-gate-on eval-gate-off eval-gate-status runner-install runner-status runner-remove \
+        ci-build ci-import ci-push ci-deploy ci-smoke sample-repo-ci ci-up repo-create repo-secret workspace-health workspace-clones workspace-gc memory git-smoke git-up \
+        asdlc-lint asdlc-secrets asdlc-deploy asdlc-status asdlc-uninstall asdlc-migrate promote dev-roll

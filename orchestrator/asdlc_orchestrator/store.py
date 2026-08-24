@@ -78,13 +78,14 @@ class MemoryRepository:
         return None
 
     async def get(self, task_id: str) -> Task | None:
-        return self._tasks.get(task_id)
+        t = self._tasks.get(task_id)
+        return t.model_copy(deep=True) if t else None  # prod (Postgres) hands out fresh copies — tests must too
 
     async def list(self) -> list[Task]:
-        return sorted(self._tasks.values(), key=lambda t: t.created_at, reverse=True)
+        return sorted((t.model_copy(deep=True) for t in self._tasks.values()), key=lambda t: t.created_at, reverse=True)
 
     async def save(self, task: Task) -> None:
-        self._tasks[task.id] = task
+        self._tasks[task.id] = task.model_copy(deep=True)
 
     async def append_event(self, event: Event) -> Event:
         event = event.model_copy(update={"id": self._next_event_id})

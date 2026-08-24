@@ -82,5 +82,4 @@ orchestrator:
       testing: { a2a_url: "" }
 
 ui:
-  fullnameOverride: board
-  orchestratorUrl: ""                     # "" → http://orchestrator.<release namespace>.svc.cluster.local:8080
+  fullnameOverride: board                 # orchestratorUrl stays the ui chart's default: the release namespace's orchestrator

@@ -1,5 +1,6 @@
 # Eval gate — L3: the real agents on the cluster, against the versioned datasets (step 12).
 # Runs on the self-hosted runner inside the VM (the cluster is not reachable from GitHub's runners).
+#   every run first deploys the CHECKOUT's sha to staging (build + import + helm) so L3 scores the candidate, then:
 #   pull_request   the regression subset (7 items, ≈ $0.05) — only while the repository variable ASDLC_EVAL_GATE is "on"
 #                  (`make eval-gate-on|off`); the label `eval:full` runs all 43 items on that PR regardless
 #   schedule       nightly full set (best effort: needs the VM and its runner online)
@@ -64,6 +65,16 @@ jobs:
           { echo "family=$fam"; echo "tag=$tag"; echo "run=$run"; } >> "$GITHUB_OUTPUT"
           echo "family=$fam tag=${tag:-<none>} run=$run"
 
+      - name: deploy the candidate to staging
+        # the gate must score the code under review, not whatever main last deployed (docs/evaluation-strategy.md:
+        # "the environment that runs L3 must run the candidate configuration") — prompts, gates and orchestration all
+        # ride in the images and the chart of THIS checkout
+        run: |
+          tag="sha-$(git rev-parse --short=7 HEAD)"
+          echo "CANDIDATE_TAG=$tag" >> "$GITHUB_ENV"
+          make ci-build ci-import IMAGE_TAG="$tag"
+          make asdlc-deploy ENV=staging TAG="$tag"
+
       - name: cluster check
         run: infra/scripts/ci-smoke.sh
 
@@ -112,7 +123,7 @@ jobs:
             else
               echo "The run produced no report — see the job log."
             fi
-            printf '\n<sub>Baseline `%s` · rule: %s.</sub>\n' "${base:-none}" "$rule"
+            printf '\n<sub>Baseline `%s` · candidate `%s` deployed to staging · rule: %s.</sub>\n' "${base:-none}" "${CANDIDATE_TAG:-?}" "$rule"
           } > "$RUNNER_TEMP/gate.md"
           cat "$RUNNER_TEMP/gate.md" >> "$GITHUB_STEP_SUMMARY"
           echo "verdict=$verdict" >> "$GITHUB_OUTPUT"

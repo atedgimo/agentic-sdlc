@@ -5,8 +5,9 @@ image:
   tag: dev
   pullPolicy: Never          # images are imported into k3s's containerd by `make ui-load`
 
-# Where nginx forwards /api/ (the orchestrator Service inside the cluster).
-orchestratorUrl: http://orchestrator.asdlc.svc.cluster.local:8080
+# Where nginx forwards /api/. "" (the default) → the `orchestrator` Service of the RELEASE namespace — a board never
+# silently proxies across environments; set it only to point somewhere unusual.
+orchestratorUrl: ""
 
 service:
   type: NodePort

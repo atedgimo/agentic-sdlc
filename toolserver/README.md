@@ -63,8 +63,6 @@ src/tools/<tool>.py       ours: one @mcp.tool() per file (discovered by filename
 src/seed.py               ours: seed /workspace/sample-project (the pre-step-11 shared directory; also the repo seed)
 seed/sample-project/      the practice task: calc.py with 2 of 5 tests failing — pushed as `main` of the target repo
 tests/                    host tests: `uv run pytest` (30 tests; test_workspace_api.py uses a local bare "GitHub")
-k8s/                      legacy kustomize deploy (step 13 moved the MCPServer + PVC into charts/asdlc — the umbrella
-                          renders one ToolServer per environment; this directory goes away in the cleanup step)
 Dockerfile                scaffold + `git` + `COPY seed/`
 ```
 
@@ -72,14 +70,12 @@ Dockerfile                scaffold + `git` + `COPY seed/`
 
 ```
 make toolserver-test        # unit tests on the host (tools + the workspace API against a local bare repo)
-make toolserver-build       # kmcp build → docker image asdlc/toolserver:dev (linux/arm64)
-make toolserver-load        # docker save → multipass transfer → k3s ctr import (no registry yet)
-make toolserver-deploy      # kubectl apply -k toolserver/k8s ; wait for the pod
-make repo-secret            # Secret asdlc-target-repo from .env + restart (step 11)
+make dev-roll               # after code changes: build the three images at the current sha and roll PROD (step 13)
+make asdlc-deploy ENV=…     # the ToolServer deploys with everything else through charts/asdlc
+make asdlc-secrets ENV=…    # Secret asdlc-target-repo (and the rest) in the environment's namespace
 make workspace-health       # can the pod reach the target repo with its token?
-make workspace-clones       # the per-task clones and their last commit
+make workspace-clones       # the per-task clones and their last commit (ENV=staging for the other environment)
 make workspace-gc HOURS=24  # remove clones of finished tasks (through the orchestrator)
-make toolserver-redeploy    # after code changes: build + load + rollout restart
 ```
 
 Run it locally without Kubernetes: `cd toolserver && WORKSPACE=/tmp/ws uv run python src/main.py --transport http --port 3000`

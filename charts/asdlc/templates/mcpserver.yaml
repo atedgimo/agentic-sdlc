@@ -1,4 +1,4 @@
-{{- $tag := default .Values.toolserver.tag .Values.global.imageTag -}}
+{{- $tag := default .Values.toolserver.tag ((.Values.global | default dict).imageTag) -}}
 # The ToolServer (kmcp/FastMCP): the agents' MCP tools on /mcp and the step-11 /workspace lifecycle API, on this
 # environment's own PVC. The GitHub Secret ({{ .Values.toolserver.githubSecret }}) comes from `make asdlc-secrets`.
 apiVersion: kagent.dev/v1alpha1
