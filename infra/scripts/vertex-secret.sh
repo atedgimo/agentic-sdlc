@@ -12,8 +12,11 @@ KUBECTL="kubectl --context $KUBE_CONTEXT"
 [ -n "${GCP_PROJECT:-}" ] || die "GCP_PROJECT missing in .env — run 'make vertex-setup CONFIRM=yes'"
 KEY="${VERTEX_SA_KEY_FILE:-$HOME/.config/asdlc/vertex-sa.json}"; KEY="${KEY/#\~/$HOME}"
 [ -s "$KEY" ] || die "key file $KEY missing — run 'make vertex-setup CONFIRM=yes'"
+$KUBECTL get ns "$NS" >/dev/null 2>&1 || $KUBECTL create ns "$NS" >/dev/null
 $KUBECTL -n "$NS" create secret generic kagent-google-creds --from-file=credentials.json="$KEY" --dry-run=client -o yaml | $KUBECTL apply -f - >/dev/null
 ok "Secret $NS/kagent-google-creds up to date"
+# Step 13: the umbrella chart renders the ModelConfig per environment — SECRET_ONLY=1 stops here.
+[ -n "${SECRET_ONLY:-}" ] && exit 0
 MANIFEST="$REPO_ROOT/infra/k8s-manifests/modelconfig-gemini-vertex.yaml"
 cat > "$MANIFEST" <<YAML
 # Gemini on Vertex AI (step 6) — paid by the GCP trial credit instead of the AI Studio free tier.

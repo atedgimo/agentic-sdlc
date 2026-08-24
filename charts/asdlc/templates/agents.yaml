@@ -1,0 +1,47 @@
+{{- /* One Agent CRD per entry in .Values.agents; the system message is files/agents/<name>.md (edit it there). */ -}}
+{{- range $name, $a := .Values.agents }}
+{{- if $a.enabled }}
+---
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "asdlc.labels" $ | nindent 4 }}
+spec:
+  description: {{ $a.description | quote }}
+  type: Declarative
+  declarative:
+    deployment:
+      env:
+        {{- if $a.otelTracingEnabled }}
+        - { name: OTEL_TRACING_ENABLED, value: "true" }
+        {{- end }}
+        - { name: OTEL_SERVICE_NAME, value: {{ $name | quote }} }
+        - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
+        - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ $.Values.otel.endpoint | quote }} }
+        {{- if $.Values.global.environment }}
+        - { name: OTEL_RESOURCE_ATTRIBUTES, value: {{ printf "langfuse.environment=%s" $.Values.global.environment | quote }} }
+        {{- end }}
+        - name: OTEL_EXPORTER_OTLP_HEADERS
+          valueFrom: { secretKeyRef: { name: {{ $.Values.otel.headersSecret }}, key: OTEL_EXPORTER_OTLP_HEADERS, optional: true } }
+    modelConfig: {{ $a.modelConfig | default $.Values.modelConfig.name }}
+    {{- if $a.tools }}
+    tools:
+      - type: McpServer
+        mcpServer:
+          name: toolserver
+          kind: MCPServer
+          apiGroup: kagent.dev
+          toolNames:
+            {{- toYaml $a.tools | nindent 12 }}
+          {{- if $a.requireApproval }}
+          requireApproval:
+            {{- toYaml $a.requireApproval | nindent 12 }}
+          {{- end }}
+    {{- end }}
+    systemMessage: |
+{{ required (printf "missing prompt files/agents/%s.md" $name) ($.Files.Get (printf "files/agents/%s.md" $name)) | indent 6 }}
+{{- end }}
+{{- end }}

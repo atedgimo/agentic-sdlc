@@ -1,0 +1,6 @@
+ASDLC environment "{{ .Release.Name }}" in namespace {{ .Release.Namespace }}
+  board:        http://<vm-ip>:{{ .Values.ui.service.nodePort }}
+  orchestrator: http://<vm-ip>:{{ .Values.orchestrator.nodePort.port }}   (/docs, /healthz, /workspace)
+  environment label: {{ .Values.global.environment | default "default" }} (Langfuse)
+Secrets expected in this namespace (make asdlc-secrets ENV=…): {{ .Values.modelConfig.apiKeySecret }},
+{{ .Values.otel.headersSecret }}, {{ .Values.toolserver.githubSecret }}, langfuse-keys, orchestrator-postgres.

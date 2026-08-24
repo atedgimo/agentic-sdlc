@@ -52,3 +52,16 @@ async def test_cost_queries_langfuse_and_caches(monkeypatch):
     cost._cache.clear()
     monkeypatch.setattr(cost.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(broken), **kw))
     assert await cost.cost_since(since) == (None, "unavailable")
+
+
+def test_every_langfuse_query_is_scoped_to_this_environment(monkeypatch):
+    """Step 13: two environments share one project — the environment filter must ride on every query."""
+    from asdlc_orchestrator.cost import env_filter, metrics_query
+    from datetime import datetime, timezone
+
+    monkeypatch.delenv("LANGFUSE_TRACING_ENVIRONMENT", raising=False)
+    q = metrics_query(datetime(2026, 8, 1, tzinfo=timezone.utc))
+    assert {"column": "environment", "operator": "any of", "value": ["default"], "type": "stringOptions"} in q["filters"]
+    monkeypatch.setenv("LANGFUSE_TRACING_ENVIRONMENT", "staging")
+    assert env_filter()["value"] == ["staging"]
+    assert env_filter() in metrics_query(datetime(2026, 8, 1, tzinfo=timezone.utc))["filters"]

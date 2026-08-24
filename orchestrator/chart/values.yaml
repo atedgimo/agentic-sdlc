@@ -7,6 +7,8 @@ image:
   pullPolicy: Never          # the image is loaded into the node (make orch-load); no registry yet
 
 replicaCount: 1              # single in-process task runner; the state PVC is ReadWriteOnce
+fullnameOverride: ""         # step 13: the umbrella sets "orchestrator" so names/PVCs are stable per namespace
+environment: ""              # Langfuse `environment` label ("" = default); the umbrella passes global.environment
 
 service:
   port: 8080

@@ -173,10 +173,8 @@ workspace-shell: ## Shell inside the ToolServer pod (workspace at /workspace)
 workspace-pytest: ## Run pytest on /workspace/sample-project inside the ToolServer pod
 	@$(KUBECTL) -n $(NS) exec deploy/toolserver -- sh -c 'cd /workspace/sample-project && PYTHONPATH=. python -m pytest -q -p no:cacheprovider && git log --oneline | head -5'
 
-coder-apply: ## Apply the Coder Agent CRD (agents/coder/) and wait until Ready
-	@$(KUBECTL) apply -f agents/coder/
-	@$(KUBECTL) -n $(NS) wait --for=condition=Ready agent/coder --timeout=180s
-	@$(KUBECTL) -n $(NS) get agent coder
+coder-apply: ## (step 13: agents live in charts/asdlc) Re-render prod — edit charts/asdlc/files/agents/coder.md, then this
+	@echo "agents moved into charts/asdlc (step 13) — deploying prod"; $(MAKE) asdlc-deploy ENV=prod
 
 coder-task: ## Give the Coder one task (TASK="..." to override) — the step-2 exit criterion
 	@AGENT=coder INVOKE_TIMEOUT=5m PROMPT="$(TASK)" $(SCRIPTS)/smoke-test.sh
@@ -277,10 +275,8 @@ orch-test-db: ## Postgres repository tests against a throwaway postgres:18 conta
 orch-db-shell: ## psql into the orchestrator's Postgres (pod orchestrator-postgres-0)
 	@$(KUBECTL) -n $(ORCH_NS) exec -it orchestrator-postgres-0 -- sh -c 'psql -U "$$USERDB_USER" -d "$$POSTGRES_DB"'
 
-testing-apply: ## Apply the Testing agent CRD (agents/testing/) and wait until Ready
-	@$(KUBECTL) apply -f agents/testing/
-	@$(KUBECTL) -n $(NS) wait --for=condition=Ready agent/testing --timeout=180s
-	@$(KUBECTL) -n $(NS) get agent testing
+testing-apply: ## (step 13: agents live in charts/asdlc) Re-render prod — edit charts/asdlc/files/agents/testing.md, then this
+	@echo "agents moved into charts/asdlc (step 13) — deploying prod"; $(MAKE) asdlc-deploy ENV=prod
 
 loop-demo: ## Escalation demo: an impossible goal with MAX_LOOPS=1 → the task ends `escalated` with feedback
 	@GOAL="Make every test in tests/ pass WITHOUT creating, editing or deleting any file (you are not allowed to call write_file). Run the tests and report." MAX_LOOPS=1 $(SCRIPTS)/orch-task.sh || true
@@ -298,10 +294,10 @@ vertex-secret: ## Secret kagent-google-creds + ModelConfig gemini-vertex (render
 vertex-probe: ## Point `hello` at gemini-vertex and run PROBE_N (5) smoke tests; list Vertex quotas
 	@$(SCRIPTS)/vertex-probe.sh
 
-agents-apply: ## Apply all agent CRDs (hello, coder, testing, pdm, architect, techlead) and wait until Ready
-	@$(KUBECTL) apply -f infra/k8s-manifests/agent-hello.yaml -f agents/coder/ -f agents/testing/ -f agents/pdm/ -f agents/architect/ -f agents/techlead/
-	@for a in hello coder testing pdm architect techlead; do $(KUBECTL) -n $(NS) wait --for=condition=Ready agent/$$a --timeout=180s; done
-	@$(KUBECTL) -n $(NS) get agents
+agents-apply: ## (step 13) hello from infra/k8s-manifests; the five pipeline agents render from charts/asdlc per environment
+	@$(KUBECTL) apply -f infra/k8s-manifests/agent-hello.yaml
+	@$(KUBECTL) -n $(NS) wait --for=condition=Ready agent/hello --timeout=180s
+	@echo "the pipeline agents live in charts/asdlc — make asdlc-deploy ENV=staging|prod applies them"
 
 feature: ## Submit a feature request file (FILE=requests/<name>.md; AUTO=1 skips approvals) and follow it to its first stop
 	@FILE="$(FILE)" AUTO="$(AUTO)" MAX_LOOPS="$(MAX_LOOPS)" $(SCRIPTS)/orch-feature.sh
@@ -397,10 +393,8 @@ board-up: board-install board-typecheck board-e2e board-build board-load board-d
 
 ##@ HITL (step 8): tool-approval gates (kagent requireApproval) cascading to the board
 
-hitl-apply: ## Re-apply the Coder Agent with requireApproval [git_commit] and wait until Ready
-	@$(KUBECTL) apply -f agents/coder/agent.yaml
-	@$(KUBECTL) -n $(NS) wait agent/coder --for=condition=Ready --timeout=180s
-	@$(KUBECTL) -n $(NS) rollout status deploy/coder --timeout=180s
+hitl-apply: ## (step 13) requireApproval lives in charts/asdlc/values.yaml (agents.coder.requireApproval) — re-render prod
+	@echo "agents moved into charts/asdlc (step 13) — deploying prod"; $(MAKE) asdlc-deploy ENV=prod
 
 hitl-smoke: ## Live: a code task pauses before git_commit → (RESTART=1: restart the orchestrator while paused) → approve from the API → commit lands → Testing → done (≈ $0.01)
 	@RESTART="$(RESTART)" DECISION="$${DECISION:-approve}" COMMENT="$(COMMENT)" $(SCRIPTS)/hitl-smoke.sh
@@ -519,6 +513,42 @@ sample-repo-ci: ## Commit .github/workflows/tests.yml (pytest on push/PR) to TAR
 	@CONFIRM="$(CONFIRM)" $(SCRIPTS)/sample-repo-ci.sh
 
 ci-up: guard runner-install eval-gate-on ## Everything for step 12 on the host side (CONFIRM=yes for the runner); the workflows do the rest
+
+##@ Umbrella (step 13): one helm install per environment — staging (CI's) and prod (promoted tags)
+
+ASDLC_ENV_CASE = case "$(ENV)" in prod) rel=asdlc; ns=asdlc; oport=30084; bport=30086;; staging|"") rel=asdlc-staging; ns=asdlc-staging; oport=31084; bport=31086;; *) echo "ENV must be staging or prod"; exit 2;; esac
+
+asdlc-lint: ## helm dependency update + lint + render charts/asdlc with both env files
+	@helm dependency update charts/asdlc >/dev/null
+	@helm lint charts/asdlc
+	@for e in staging prod; do helm template asdlc-$$e charts/asdlc -n asdlc-$$e -f envs/$$e.yaml >/dev/null && echo "envs/$$e.yaml renders"; done
+
+asdlc-secrets: ## Create ENV=staging|prod's namespace Secrets from .env (kagent-google-creds, langfuse-otel, asdlc-target-repo, langfuse-keys, orchestrator-postgres)
+	@$(ASDLC_ENV_CASE); \
+	 SECRET_ONLY=1 NS=$$ns $(SCRIPTS)/vertex-secret.sh && NS=$$ns $(SCRIPTS)/langfuse-otel-secret.sh && NS=$$ns $(SCRIPTS)/repo-secret.sh \
+	 && ORCH_NS=$$ns $(SCRIPTS)/langfuse-keys-secret.sh && ORCH_NS=$$ns $(SCRIPTS)/orch-db-secret.sh
+
+asdlc-deploy: ## Deploy ENV=staging|prod at TAG=sha-<7> (default: the current commit; images must be in the node — ci-build + ci-import)
+	@$(ASDLC_ENV_CASE); DEPLOY_ENV=$${ENV:-staging} IMAGE_TAG="$${TAG:-$(IMAGE_TAG)}" $(SCRIPTS)/ci-deploy.sh
+
+asdlc-status: ## The ENV=staging|prod environment: release, pods, images, endpoints
+	@$(ASDLC_ENV_CASE); \
+	 $(HELM) -n $$ns list; echo; $(KUBECTL) -n $$ns get pods,agents,mcpserver 2>/dev/null; echo; \
+	 ip=$$(multipass info $(VM_NAME) --format json | jq -r '.info["$(VM_NAME)"].ipv4[0]'); \
+	 echo "orchestrator http://$$ip:$$oport   board http://$$ip:$$bport"
+
+asdlc-uninstall: ## Remove the ENV=staging|prod release (PVCs with keep policy survive) — CONFIRM=yes
+	@test "$(CONFIRM)" = yes || { echo "re-run with CONFIRM=yes"; exit 1; }
+	@$(ASDLC_ENV_CASE); $(HELM) -n $$ns uninstall $$rel
+
+asdlc-migrate: ## One-time: move PROD onto the umbrella (keeps the task history) — TAG=sha-<7> CONFIRM=yes
+	@TAG="$(TAG)" CONFIRM="$(CONFIRM)" $(SCRIPTS)/asdlc-migrate.sh
+
+promote: ## Roll PROD to TAG=sha-<7> (a tag staging already runs) and smoke it — CONFIRM=yes
+	@test "$(CONFIRM)" = yes || { echo "promoting to prod — re-run with CONFIRM=yes"; exit 1; }
+	@test -n "$(TAG)" || { echo "TAG=sha-<7> is required (see the staging deploy summary)"; exit 1; }
+	@$(MAKE) asdlc-deploy ENV=prod TAG=$(TAG)
+	@ORCH_NS=asdlc AGENTS_NS=asdlc $(SCRIPTS)/ci-smoke.sh
 
 ##@ Lifecycle
 

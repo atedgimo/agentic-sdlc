@@ -1,0 +1,17 @@
+# The model every agent of this environment uses. The key Secret ({{ .Values.modelConfig.apiKeySecret }}) is created in
+# this namespace by `make asdlc-secrets ENV=…` — never by the chart.
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: {{ .Values.modelConfig.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "asdlc.labels" . | nindent 4 }}
+spec:
+  provider: {{ .Values.modelConfig.provider }}
+  model: {{ .Values.modelConfig.model }}
+  apiKeySecret: {{ .Values.modelConfig.apiKeySecret }}
+  apiKeySecretKey: {{ .Values.modelConfig.apiKeySecretKey }}
+  geminiVertexAI:
+    projectID: {{ .Values.modelConfig.projectID }}
+    location: {{ .Values.modelConfig.location }}

@@ -1,0 +1,9 @@
+# Staging: what CI deploys on every push to main; the eval gate and the nightly run here (make asdlc-deploy ENV=staging).
+global:
+  environment: staging          # every trace carries environment=staging in the shared Langfuse
+orchestrator:
+  nodePort:
+    port: 31084
+ui:
+  service:
+    nodePort: 31086

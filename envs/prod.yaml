@@ -1,0 +1,10 @@
+# Prod: promoted tags only (make promote TAG=sha-… CONFIRM=yes). environment stays "" = Langfuse "default",
+# so the board's cost history from before step 13 remains continuous.
+global:
+  environment: ""
+orchestrator:
+  nodePort:
+    port: 30084
+ui:
+  service:
+    nodePort: 30086

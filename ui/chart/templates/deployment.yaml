@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Release.Name }}
+  name: {{ include "ui.fullname" . }}
   labels: {app.kubernetes.io/name: asdlc-ui, app.kubernetes.io/instance: {{ .Release.Name }}}
 spec:
   replicas: 1
@@ -11,15 +11,16 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: asdlc-ui, app.kubernetes.io/instance: {{ .Release.Name }}}
       annotations:
-        asdlc/image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        asdlc/image: "{{ .Values.image.repository }}:{{ default .Values.image.tag ((.Values.global | default dict).imageTag) }}"
     spec:
       containers:
         - name: ui
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}:{{ default .Values.image.tag ((.Values.global | default dict).imageTag) }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: ORCHESTRATOR_URL
-              value: {{ .Values.orchestratorUrl | quote }}
+              # "" → the orchestrator of this namespace (the umbrella names it `orchestrator`)
+              value: {{ default (printf "http://orchestrator.%s.svc.cluster.local:8080" .Release.Namespace) .Values.orchestratorUrl | quote }}
           ports:
             - {name: http, containerPort: 8080}
           readinessProbe:
