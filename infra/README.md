@@ -971,6 +971,74 @@ What was built:
 - The self-hosted job queue: with the VM off, self-hosted jobs wait up to 24 h and then fail — the PR still shows the cloud
   jobs; `make runner-status` says offline.
 
+## Step 13 — the umbrella chart: one `helm install` per environment, staging + prod on the same cluster
+
+Until step 12 the platform was five separate applies and one environment. `charts/asdlc` renders **everything ours** into
+a namespace — the five agents (prompts in `files/agents/<name>.md`, tools/approvals in values), the `gemini-vertex`
+ModelConfig, the ToolServer (MCPServer + its own `coder-workspace` PVC), the orchestrator (+ Postgres subchart) and the
+board — and is installed twice:
+
+| | release | namespace | orchestrator | board | Langfuse `environment` | who deploys |
+|---|---|---|---|---|---|---|
+| **staging** | `asdlc-staging` | `asdlc-staging` | :31084 | :31086 | `staging` | CI, on every push to `main`; the eval gate and the nightly run here |
+| **prod** | `asdlc` | `asdlc` | :30084 | :30086 | `default` (history continuous) | `make promote TAG=sha-… CONFIRM=yes` |
+
+kagent (controller, CRDs, the `hello` smoke agent) and Langfuse stay cluster-wide prerequisites shared by both; the A2A
+path carries the namespace (`/api/a2a/asdlc-staging/coder/`), so one controller serves both environments.
+
+What made it possible (small, backward-compatible template changes):
+
+- the orchestrator chart gained `fullnameOverride` and **namespace-aware defaults**: an empty `graph.agents.*.a2a_url`,
+  `workspace.apiUrl` or `rbac.agentsNamespace` renders against `.Release.Namespace`; `global.imageTag` beats `image.tag`;
+  `environment` → `LANGFUSE_TRACING_ENVIRONMENT`. Same for the ui chart (`fullnameOverride: board`, `orchestratorUrl`
+  default per namespace).
+- **the Langfuse `environment` label, end to end**: staging's orchestrator sets `LANGFUSE_TRACING_ENVIRONMENT=staging`,
+  its agent pods set `OTEL_RESOURCE_ATTRIBUTES=langfuse.environment=staging`, and every `cost.py` query carries an
+  `environment` filter (own env, `default` when unset) — each board sees only its environment's spend, and staging evals
+  no longer pollute prod's numbers. Verified live: after the staging smoke, `environment=staging` held the day's 23
+  llm-turns ($0.023) and `default` held none.
+- `agents/` is retired: prompts are chart files, specs are values; `make asdlc-deploy ENV=…` re-renders them.
+  The legacy targets (`coder-apply`, `hitl-apply`, `orch-deploy`, `*-redeploy`, `workspace-reset`, …) now point at the
+  umbrella (`dev-roll` = build all three images at the current sha and roll prod).
+
+### Running it
+
+```
+make asdlc-lint                       # dependency update + lint + render both env files
+make asdlc-secrets ENV=staging|prod   # the environment's Secrets from .env (vertex SA, langfuse-otel/keys, target repo, postgres)
+make asdlc-deploy  ENV=staging|prod TAG=sha-<7>     # helm upgrade --install; images must be in the node (ci-build + ci-import)
+make asdlc-status  ENV=… · make asdlc-uninstall ENV=… CONFIRM=yes
+make promote TAG=sha-… CONFIRM=yes    # prod = the tag staging already runs, then the prod smoke
+make dev-roll                         # the dev loop: build at the current commit, roll prod
+```
+
+CI: the deploy job rolls **staging** on every `main` push (its summary names the promote command); the eval gate and the
+nightly evaluate **staging** (`ORCH_URL=…:31084`, credentials read from `asdlc-staging`'s Secrets).
+
+### Step-13 baseline (2026-08-24)
+
+- `make asdlc-deploy ENV=staging TAG=sha-53ba924` — a whole environment from one command in ≈ 90 s: release revision 1,
+  toolserver rolled, five agents Ready in `asdlc-staging`; `ci-smoke` green; a live `git-smoke` against staging
+  (task `90f9a2baa145`: one genuinely failed attempt **rolled back**, the fix pushed, **draft PR #2** on the target repo).
+- **Prod migration kept the history**: `make asdlc-migrate TAG=sha-53ba924 CONFIRM=yes` uninstalled the old releases,
+  adopted `orchestrator-state` (annotations) while `data-orchestrator-postgres-0` re-attached by name
+  (`fullnameOverride: orchestrator-postgres`) — **156 tasks before, 156 after**, board green, ns `kagent` down to `hello`.
+- RAM with both environments: 8.99 / 12 GiB (75 %) — staging ≈ +1.2 GiB as budgeted.
+- Chart tests: `orchestrator/tests/test_umbrella_chart.py` (helm template: both envs, namespace-aware URLs, the env
+  label only in staging, `global.imageTag` everywhere, prod's fullnameOverrides) + the cost env-filter unit test.
+
+### Step-13 traps
+
+- Subchart fullnames derive from the **release** name: under one umbrella release, the orchestrator and the UI would both
+  have been named `asdlc` — `fullnameOverride` (`orchestrator`, `board`) is not cosmetic, it prevents the collision and
+  re-attaches prod's kept PVCs.
+- A StatefulSet's PVC (`data-orchestrator-postgres-0`) needs **no** helm adoption — it belongs to the STS, and rendering
+  the same STS name is enough. Only template-owned PVCs (`orchestrator-state`) need the `meta.helm.sh` annotations.
+- Helm cannot template values: the namespace-aware defaults must live in the subchart **templates**
+  (`default (printf …) .Values.x`), with the umbrella passing `""`.
+- A YAML step name containing `: ` (`step 13: …`) breaks the workflow file — quote it.
+- The kagent-ns ModelConfig, Secrets and `hello` stay: deleting them would orphan the step-1 smoke test.
+
 ## Troubleshooting
 
 **VM IP changed after a restart** → `make kubeconfig` rewrites the context. If kubectl then fails
