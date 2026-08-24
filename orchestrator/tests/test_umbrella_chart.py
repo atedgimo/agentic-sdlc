@@ -16,9 +16,16 @@ CHART = ROOT / "charts" / "asdlc"
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
 
 
+def _ensure_deps() -> None:
+    """CI has no vendored .tgz (orchestrator/chart/charts/*.tgz is gitignored) — fetch them, innermost chart first."""
+    for chart in (ROOT / "orchestrator" / "chart", CHART):
+        charts_dir = chart / "charts"
+        if not charts_dir.exists() or not list(charts_dir.glob("*.tgz")):
+            subprocess.run(["helm", "dependency", "update", str(chart)], check=True, capture_output=True)
+
+
 def render(env: str, namespace: str, extra: list[str] | None = None) -> list[dict]:
-    if not (CHART / "charts").exists() or not list((CHART / "charts").glob("*.tgz")):
-        subprocess.run(["helm", "dependency", "update", str(CHART)], check=True, capture_output=True)
+    _ensure_deps()
     out = subprocess.run(["helm", "template", "asdlc-test", str(CHART), "-n", namespace, "-f", str(ROOT / "envs" / f"{env}.yaml"), *(extra or [])],
                          check=True, capture_output=True, text=True).stdout
     return [d for d in yaml.safe_load_all(out) if d]
@@ -75,6 +82,7 @@ def test_prod_keeps_default_environment_stable_names_and_the_kept_pvc_wiring():
 
 
 def test_standalone_orchestrator_chart_is_unchanged_for_the_legacy_release():
+    _ensure_deps()
     out = subprocess.run(["helm", "template", "orchestrator", str(ROOT / "orchestrator" / "chart"), "-n", "asdlc"],
                          check=True, capture_output=True, text=True).stdout
     docs = [d for d in yaml.safe_load_all(out) if d]
