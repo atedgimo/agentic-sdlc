@@ -108,7 +108,6 @@ jobs:
       - run: helm lint orchestrator/chart
       - run: helm template orchestrator orchestrator/chart -n asdlc > /dev/null && echo "orchestrator chart renders"
       - run: helm template asdlc-ui ui/chart -n asdlc > /dev/null && echo "ui chart renders"
-      - run: kubectl kustomize toolserver/k8s > /dev/null && echo "toolserver kustomization renders (legacy; the umbrella owns the MCPServer since step 13)"
       - run: helm dependency update charts/asdlc > /dev/null && helm lint charts/asdlc
       - run: |
           for e in staging prod; do helm template asdlc-$e charts/asdlc -n asdlc-$e -f envs/$e.yaml > /dev/null && echo "envs/$e.yaml renders"; done

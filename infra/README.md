@@ -478,7 +478,7 @@ browser ──► "View trace" ────────────────�
 | `board-install` | `npm ci` in `ui/` + Playwright's Chromium |
 | `board-demo` / `board-dev` / `board-dev-cluster` | demo backend on :8080 · Vite on :5173 with `/api` → demo · `/api` → the cluster (NodePort 30084) |
 | `board-typecheck` / `board-e2e` | `tsc -b` · Playwright against the demo backend (headless) |
-| `board-build` / `board-load` / `board-lint` / `board-deploy` | image (node build → nginx) → k3s → `helm upgrade --install asdlc-ui` (NodePort 30086) |
+| `board-lint` / `board-deploy` | chart render check; (since step 13) `board-deploy` rolls the whole prod environment through `charts/asdlc` (board on NodePort 30086) |
 | `board-redeploy` / `board-url` / `board-logs` / `board-uninstall` | rebuild + reload + rollout restart · address · nginx logs · remove |
 | `board-smoke` | one live run on the deployed board: file `requests/add-power-and-sqrt.md`, watch the PDM's status lines, approve the spec, check the trace link and the ticker (≈ $0.02) |
 | `board-up` | everything for step 7, in order |

@@ -89,7 +89,13 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def schedule(coro) -> None:
         t = asyncio.create_task(coro)
         app.state.background.add(t)
-        t.add_done_callback(app.state.background.discard)
+
+        def _done(done: asyncio.Task[Any]) -> None:
+            app.state.background.discard(done)
+            if not done.cancelled() and done.exception() is not None:  # a swallowed crash would strand the task silently
+                log.error("background task failed", exc_info=done.exception())
+
+        t.add_done_callback(_done)
 
     async def _create_and_run(spec: TaskSpec) -> dict[str, str]:
         try:
@@ -259,7 +265,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         async def gen():
             q = orch.hub.subscribe()
             sent = 0
-            last_sent = int(last_id) if last_id.isdigit() else orch.hub.latest_id
+            # after a restart the hub's ids start again at 1 — a stale Last-Event-ID must not suppress the new stream
+            last_sent = min(int(last_id), orch.hub.latest_id) if last_id.isdigit() else orch.hub.latest_id
             try:
                 yield "retry: 1000\n\n"  # browsers wait this long before reconnecting (default ≈3 s)
                 tasks = await orch.repo.list()
@@ -306,7 +313,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     async def config() -> dict[str, Any]:
         return {
             "langfuse_public_url": (os.environ.get("LANGFUSE_PUBLIC_URL") or os.environ.get("LANGFUSE_BASE_URL") or "").rstrip("/"),
-            "langfuse_project": os.environ.get("LANGFUSE_PROJECT", "asdlc"),
+            "langfuse_project": os.environ.get("LANGFUSE_PROJECT_ID") or os.environ.get("LANGFUSE_PROJECT", "asdlc"),
             "version": __version__,
             "agents": list(orch.pipeline.agents),
             "git": {"enabled": orch.workspace.enabled, "repo": orch.target_repo or getattr(orch.workspace, "repo", None),

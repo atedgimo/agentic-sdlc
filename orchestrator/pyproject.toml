@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "ASDLC orchestrator: holds task state and drives agents over A2A (no LLM in the loop)"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",

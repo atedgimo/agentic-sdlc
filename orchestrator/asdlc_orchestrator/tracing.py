@@ -113,7 +113,7 @@ def trace_url(trace_id: str | None) -> str | None:
     if not trace_id:
         return None
     base = os.environ.get("LANGFUSE_PUBLIC_URL") or os.environ.get("LANGFUSE_BASE_URL", "")
-    project = os.environ.get("LANGFUSE_PROJECT_ID", "asdlc")
+    project = os.environ.get("LANGFUSE_PROJECT_ID") or os.environ.get("LANGFUSE_PROJECT", "asdlc")
     return f"{base.rstrip('/')}/project/{project}/traces/{trace_id}" if base else None
 
 

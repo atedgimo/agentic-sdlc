@@ -86,7 +86,7 @@ class Orchestrator:
         repo: TaskRepository,
         pipeline: Pipeline,
         client_factory: ClientFactory | None = None,
-        model: str = "gemini-3.5-flash-lite",
+        model: str = "gemini-2.5-flash",
         retry_attempts: int = 3,
         retry_backoff: float = 30.0,
         sleep: Sleeper = asyncio.sleep,
@@ -261,10 +261,15 @@ class Orchestrator:
         return task
 
     async def recover(self) -> list[str]:
-        """After a restart: tasks left `running` get their open attempt failed and are re-scheduled at the cursor —
-        except a task whose open attempt is paused on a tool decision the human already made: that one resumes."""
+        """After a restart: `running` tasks get their open attempt failed and are re-scheduled at the cursor (except a
+        task paused on a tool decision the human already answered: that one resumes), `queued` tasks that never started
+        are re-kicked, and a git-backed task adopts its clone's HEAD as the accepted head — a crash between the
+        workspace accept (commit + push) and the task save would otherwise leave a stale head whose later rollback
+        rewinds the clone behind the already-pushed remote branch."""
         ids: list[str] = []
         for task in await self.repo.list():
+            if task.state not in (TaskState.running, TaskState.queued):
+                continue
             if task.state is TaskState.running:
                 last = task.last_attempt
                 paused = task.pending is not None and task.pending.kind == "tool" and task.pending.resolution is not None
@@ -272,8 +277,19 @@ class Orchestrator:
                     last.state = TaskState.failed
                     last.error = "interrupted by an orchestrator restart"
                     last.finished_at = utcnow()
-                await self._save(task)
-                ids.append(task.id)
+            if self._git_backed(task):
+                try:
+                    st = await self.workspace.status(task.id)
+                    head = st.get("head")
+                    if head and head != task.workspace_head:
+                        await self._event("workspace", task, "orchestrator",
+                                          f"recovered the accepted head from the clone: {head[:7]} (the record had {(task.workspace_head or '?')[:7]})",
+                                          {"op": "recover-head", "head": head, "recorded": task.workspace_head})
+                        task.workspace_head = head
+                except WorkspaceError as exc:
+                    log.warning("task %s: could not reconcile the workspace head after restart: %s", task.id, exc)
+            await self._save(task)
+            ids.append(task.id)
         return ids
 
     # ---- audit events ---------------------------------------------------------------------
@@ -360,6 +376,10 @@ class Orchestrator:
             if task.last_attempt:
                 task.last_attempt.error = (task.last_attempt.error or "") + f" | attempt cap {hard_cap} reached"
             await self._save(task)
+            self._status(task, f"attempt cap {hard_cap} reached — task failed")
+            await self._event("failed", task, "orchestrator", f"attempt cap {hard_cap} reached — task failed",
+                              {"attempts": len(task.attempts), "cap": hard_cap})
+            tracing.flush()
             return task
 
         feedback, task.feedback = task.feedback, None
@@ -433,6 +453,16 @@ class Orchestrator:
         return gate
 
     async def _finish_attempt(self, task: Task, step: PipelineStep, attempt: Attempt, gate: GateResult | str | None) -> Task:
+        persisted = await self.repo.get(task.id)
+        if persisted is not None and persisted.state is TaskState.cancelled:
+            # the reviewer cancelled while this attempt ran; saving our in-memory state would resurrect the task
+            if len(persisted.attempts) >= attempt.n:
+                a = persisted.attempts[attempt.n - 1]
+                a.state, a.finished_at = TaskState.cancelled, utcnow()
+                a.error = "the task was cancelled while this attempt was running"
+            await self._save(persisted)
+            log.info("task %s: attempt %d finished after a cancel — result dropped", task.id, attempt.n)
+            return persisted
         if gate == PAUSED:  # waiting for a human's answer to a gated tool call — nothing else moves
             await self._save(task)
             log.info("task %s: attempt %d %s/%s paused for tool approval (%s)", task.id, attempt.n, step.step, step.agent,
@@ -612,6 +642,27 @@ class Orchestrator:
             removed.append(t.id)
             await self._event("workspace", t, "orchestrator", f"clone removed after {older_than_hours:g} h ({t.state}); the branch {t.branch} stays on {t.repo}",
                               {"op": "remove", "branch": t.branch})
+        # orphaned clones: a crash between the clone and the first task save leaves a directory no task record knows
+        try:
+            clones = await self.workspace.list()
+        except WorkspaceError as exc:
+            errors.append(f"clone listing: {exc}")
+            clones = []
+        known = {t.id for t in await self.repo.list()}
+        now = time.time()
+        for c in clones:
+            tid = str(c.get("task_id") or "")
+            if not tid or tid in known or tid in removed:
+                continue
+            if now - float(c.get("modified") or now) < older_than_hours * 3600:
+                continue
+            try:
+                await self.workspace.remove(tid)
+            except WorkspaceError as exc:
+                errors.append(f"{tid}: {exc}")
+                continue
+            removed.append(tid)
+            await self._event("workspace", None, "orchestrator", f"orphaned clone {tid} removed (no task record)", {"op": "remove-orphan", "task_id": tid})
         return {"enabled": True, "removed": removed, "errors": errors, "older_than_hours": older_than_hours}
 
     # ---- step 11: project memory --------------------------------------------------------------------

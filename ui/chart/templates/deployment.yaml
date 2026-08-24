@@ -10,12 +10,10 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: asdlc-ui, app.kubernetes.io/instance: {{ .Release.Name }}}
-      annotations:
-        asdlc/image: "{{ .Values.image.repository }}:{{ default .Values.image.tag ((.Values.global | default dict).imageTag) }}"
     spec:
       containers:
         - name: ui
-          image: "{{ .Values.image.repository }}:{{ default .Values.image.tag ((.Values.global | default dict).imageTag) }}"
+          image: {{ include "ui.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: ORCHESTRATOR_URL
