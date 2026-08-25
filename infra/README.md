@@ -429,7 +429,7 @@ kept the task. Tokens 202 k in / 11 k out on `gemini-2.5-flash` ≈ **$0.09**. O
 
 - **Google Cloud (Vertex AI):** Billing → *Reports*, filter **Project = asdlc-260822-bf60** and **Service = Vertex AI**; group by SKU to
   see "Gemini 2.5 Flash … input/output tokens". Billing data lags a few hours. The remaining trial credit is on Billing →
-  *Overview* (credits). Direct link: `https://console.cloud.google.com/billing/REDACTED-BILLING-ID/reports?project=asdlc-260822-bf60`.
+  *Overview* (credits). Direct link: `https://console.cloud.google.com/billing/<your-billing-account>/reports?project=asdlc-260822-bf60`.
   Set a budget under Billing → *Budgets & alerts* (e.g. $5) — alerts only, GCP has no hard cap.
 - **Langfuse:** every trace shows tokens and **cost** (Tracing → Traces, the *Cost* column and the trace detail; the home
   *Dashboard* aggregates cost per model/day). Langfuse prices only generations whose `model` matches an entry under

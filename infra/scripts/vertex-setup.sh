@@ -18,7 +18,7 @@
 need gcloud
 ENV_FILE="$REPO_ROOT/.env"
 [ -f "$ENV_FILE" ] || cp "$REPO_ROOT/.env.example" "$ENV_FILE"
-: "${GCP_BILLING_ACCOUNT:=REDACTED-BILLING-ID}"
+: "${GCP_BILLING_ACCOUNT:?GCP_BILLING_ACCOUNT missing in .env (Console → Billing → account id)}"
 : "${VERTEX_LOCATION:=us-central1}"
 : "${VERTEX_MODEL:=gemini-3.5-flash-lite}"
 : "${VERTEX_SA_KEY_FILE:=$HOME/.config/asdlc/vertex-sa.json}"

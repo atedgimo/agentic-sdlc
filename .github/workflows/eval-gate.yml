@@ -35,7 +35,11 @@ concurrency:
 jobs:
   gate:
     name: eval · cluster (L3)
-    if: github.event_name != 'pull_request' || vars.ASDLC_EVAL_GATE == 'on' || contains(github.event.pull_request.labels.*.name, 'eval:full')
+    # the same-repo guard is load-bearing for a public repo: a FORK's PR must never reach the self-hosted runner
+    if: >-
+      (github.event_name != 'pull_request'
+       || (github.event.pull_request.head.repo.full_name == github.repository
+           && (vars.ASDLC_EVAL_GATE == 'on' || contains(github.event.pull_request.labels.*.name, 'eval:full'))))
     runs-on: [self-hosted, asdlc-vm]
     timeout-minutes: 45
     permissions:
