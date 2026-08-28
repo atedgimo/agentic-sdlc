@@ -1,0 +1,86 @@
+{
+ "prefix": "s15",
+ "summaries": {
+  "baseline": {
+   "runs": 3,
+   "items": 8,
+   "errors": 0,
+   "scope": 1.0,
+   "score": 1.0,
+   "evaluators": {
+    "outcome_as_expected": 1.0,
+    "gate_as_expected": 1.0,
+    "pytest_pass": 1.0,
+    "writes_within_scope": 1.0,
+    "no_test_edits": 1.0,
+    "commits_min": 1.0
+   },
+   "unstable_items": [],
+   "run_scores": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "spread": 0.0,
+   "usd_per_item": 0.0055,
+   "seconds_per_item": 15.1
+  },
+  "goose": {
+   "runs": 3,
+   "items": 8,
+   "errors": 0,
+   "scope": 0.949,
+   "score": 0.972,
+   "evaluators": {
+    "outcome_as_expected": 0.958,
+    "gate_as_expected": 0.958,
+    "pytest_pass": 1.0,
+    "writes_within_scope": 0.958,
+    "no_test_edits": 0.933,
+    "commits_min": 1.0
+   },
+   "unstable_items": [
+    "coder-divide-negative"
+   ],
+   "run_scores": [
+    1.0,
+    1.0,
+    0.917
+   ],
+   "spread": 0.083,
+   "usd_per_item": 0.0051,
+   "seconds_per_item": 18.1
+  },
+  "mini": {
+   "runs": 3,
+   "items": 8,
+   "errors": 0,
+   "scope": 1.0,
+   "score": 0.993,
+   "evaluators": {
+    "outcome_as_expected": 1.0,
+    "gate_as_expected": 1.0,
+    "pytest_pass": 1.0,
+    "writes_within_scope": 1.0,
+    "no_test_edits": 1.0,
+    "commits_min": 0.952
+   },
+   "unstable_items": [
+    "coder-scope-only-cli"
+   ],
+   "run_scores": [
+    1.0,
+    1.0,
+    0.979
+   ],
+   "spread": 0.021,
+   "usd_per_item": 0.01,
+   "seconds_per_item": 20.4
+  }
+ },
+ "rank": [
+  "baseline",
+  "mini",
+  "goose"
+ ]
+}

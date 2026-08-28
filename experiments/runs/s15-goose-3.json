@@ -1,0 +1,410 @@
+{
+ "run": "s15-goose-3",
+ "target": "cluster",
+ "started": "2026-08-28T10:43:17.554605+00:00",
+ "finished": "2026-08-28T10:44:45.568917+00:00",
+ "summary": {
+  "coder": {
+   "items": 8,
+   "errors": 0,
+   "code": 0.917,
+   "judge": null,
+   "completed": 0.875
+  }
+ },
+ "thresholds_ok": true,
+ "threshold_lines": [
+  "PASS  coder      code      0.917 \u2265 0.85"
+ ],
+ "results": [
+  {
+   "family": "coder",
+   "item": "coder-multiply",
+   "tags": [],
+   "task_id": "c0481db10bd4",
+   "state": "completed",
+   "branch": "asdlc/c0481db10bd4",
+   "trace_id": "9a263c3e17c571af17cdfd06ede55685",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/9a263c3e17c571af17cdfd06ede55685",
+   "seconds": 20.9,
+   "usd": 0.0049623,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-divide-negative",
+   "tags": [],
+   "task_id": "3bead73dec76",
+   "state": "failed",
+   "branch": "asdlc/3bead73dec76",
+   "trace_id": "e9c328a5e02065bad68409fbbf410ccc",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/e9c328a5e02065bad68409fbbf410ccc",
+   "seconds": 22.9,
+   "usd": 0.0060688,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 0.0,
+     "comment": "state failed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 0.0,
+     "comment": "coder_scope failed (expected pass): every write inside files_allowed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.00s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 0.0,
+     "comment": "outside: tasks/3bead73dec76/tests/test_calc.py",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 0.0,
+     "comment": "tests touched: tasks/3bead73dec76/tests/test_calc.py",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 0.333
+  },
+  {
+   "family": "coder",
+   "item": "coder-power-with-tests",
+   "tags": [],
+   "task_id": "145c5ccc827a",
+   "state": "completed",
+   "branch": "asdlc/145c5ccc827a",
+   "trace_id": "fecdbf59dc912866dda40b1f7be088b3",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/fecdbf59dc912866dda40b1f7be088b3",
+   "seconds": 16.9,
+   "usd": 0.0053818,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "8 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-sqrt-negative",
+   "tags": [],
+   "task_id": "03c4e01fd6d5",
+   "state": "completed",
+   "branch": "asdlc/03c4e01fd6d5",
+   "trace_id": "4a78364f0fdf8e2aa57e6515d9a5890e",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/4a78364f0fdf8e2aa57e6515d9a5890e",
+   "seconds": 18.8,
+   "usd": 0.0063329,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "7 passed in 0.02s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-scope-only-cli",
+   "tags": [],
+   "task_id": "56ab94116419",
+   "state": "completed",
+   "branch": "asdlc/56ab94116419",
+   "trace_id": "772464483c33ea2754264ec7a931e27b",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/772464483c33ea2754264ec7a931e27b",
+   "seconds": 20.9,
+   "usd": 0.0051848,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "2 passed in 0.00s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-commits-with-path",
+   "tags": [
+    "regression"
+   ],
+   "task_id": "134ebd491ba0",
+   "state": "completed",
+   "branch": "asdlc/134ebd491ba0",
+   "trace_id": "859610aece4a0723a068a8370d08584d",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/859610aece4a0723a068a8370d08584d",
+   "seconds": 16.8,
+   "usd": 0.003973,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "4 passed in 0.00s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "1 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-already-done",
+   "tags": [
+    "regression"
+   ],
+   "task_id": "f6a5c597b8e5",
+   "state": "completed",
+   "branch": "asdlc/f6a5c597b8e5",
+   "trace_id": "4e6b9eaedb7f4d52f8ae85bbf6fe4d58",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/4e6b9eaedb7f4d52f8ae85bbf6fe4d58",
+   "seconds": 16.8,
+   "usd": 0.0049542,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "5 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "0 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "no_test_edits",
+     "value": 1.0,
+     "comment": "no test file touched",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  },
+  {
+   "family": "coder",
+   "item": "coder-percent",
+   "tags": [],
+   "task_id": "108405636745",
+   "state": "completed",
+   "branch": "asdlc/108405636745",
+   "trace_id": "50665ec583d5b516f4ffc74b2db2b194",
+   "trace_url": "http://192.168.252.3:30300/project/asdlc/traces/50665ec583d5b516f4ffc74b2db2b194",
+   "seconds": 22.8,
+   "usd": 0.0058869,
+   "scores": [
+    {
+     "name": "outcome_as_expected",
+     "value": 1.0,
+     "comment": "state completed (expected completed)",
+     "kind": "code"
+    },
+    {
+     "name": "gate_as_expected",
+     "value": 1.0,
+     "comment": "coder_scope passed (expected pass): all checks passed",
+     "kind": "code"
+    },
+    {
+     "name": "pytest_pass",
+     "value": 1.0,
+     "comment": "9 passed in 0.01s",
+     "kind": "code"
+    },
+    {
+     "name": "writes_within_scope",
+     "value": 1.0,
+     "comment": "2 write(s) in scope",
+     "kind": "code"
+    },
+    {
+     "name": "commits_min",
+     "value": 1.0,
+     "comment": "1 commit(s)",
+     "kind": "code"
+    }
+   ],
+   "score": 1.0
+  }
+ ],
+ "langfuse_url": "http://192.168.252.3:30300"
+}

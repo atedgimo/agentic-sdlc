@@ -131,13 +131,14 @@ on the Vertex trial credit; GitHub Actions minutes are free on the self-hosted r
 |---|---|---|---|---|
 | `baseline-1` (2026-08-23) | 43 items, all families | coder 1.00 · testing 1.00/1.00 · pdm 0.99/0.81 · techlead 0.95/0.74 · architect 0.79/0.93 · e2e 2/3 | $0.31, 21 min | thresholds calibrated here; the e2e failure → step 11 |
 | `step11-clones-2` (2026-08-23) | coder, 8 items on 4 concurrent clones | 1.000 ≥ 0.85 PASS | $0.04, 2 min | first run after the git-backed workspace |
+| `s15-*` (2026-08-28) | coder, 3 harnesses × 3 runs × 8 items | baseline 1.000 · mini 0.993 · goose 0.972 | $0.49, ~30 min | the harness bake-off (step 15); repeats made the difference legible |
 
 ## 7. Gaps and the roadmap
 
 | Gap | Plan |
 |---|---|
 | ~~no run-to-run diff~~ | done (step 12): `make eval-diff`, posted on the PR by the gate |
-| repeats / variance | partly (step 12): the gate re-runs items whose outcome was unexpected once (`RETRIES=1`, marked in the report); full pass@k later (cost × k) |
+| repeats / variance | partly: the gate re-runs unexpected-outcome items once (step 12); step 15 added repeated runs with per-item variance (`make bakeoff` → `eval/bakeoff.py`) — the tool exists, it is not yet part of the routine gate |
 | no holdout slice | tag `holdout`, excluded from tuning runs, reported separately |
 | L4 is observation only | run the evaluators on every completed strip (the record is already there), score in Langfuse, a "quality" tile on the board |
 | model version is an alias | pin a dated Gemini version in the ModelConfig; full re-baseline on bumps |
