@@ -1039,6 +1039,110 @@ nightly evaluate **staging** (`ORCH_URL=…:31084`, credentials read from `asdlc
 - A YAML step name containing `: ` (`step 13: …`) breaks the workflow file — quote it.
 - The kagent-ns ModelConfig, Secrets and `hello` stay: deleting them would orphan the step-1 smoke test.
 
+## Step 15 — the Coder harness bake-off: is our loop actually good, or just ours?
+
+Since step 2 the Coder has been our own loop — a kagent Declarative agent with five MCP tools, judged by evidence gates.
+The brief's open question was whether a purpose-built coding harness would do better. Step 15 answers it by measurement:
+**three harnesses, one dataset, one set of gates and evaluators, one model** — only the Coder's harness changes.
+
+| arm | harness | tool surface |
+|---|---|---|
+| **A baseline** | our loop (kagent + prompt + gates) | the five ToolServer tools |
+| **B goose** | [Goose](https://github.com/aaif-goose/goose) 1.48, its loop and prompting | **the same five**, over MCP to our ToolServer |
+| **C mini** | [mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) 2.4.6, its own templates and limits | **bash only** — no tools at all |
+
+Arm B is the control that separates the two questions: holding the tool surface constant tells us whether *their loop*
+is better, while arm C shows what an *unconstrained* harness costs us.
+
+### How it is wired — no engine branching
+
+The orchestrator knows nothing about harnesses. Two seams that already existed carry the whole experiment:
+
+- `registry.load_pipeline` honours `CODER_A2A_URL`, so one env var repoints the Coder;
+- the gates read only three tool events (`write_file`, `run_pytest`, `git_commit`) out of an A2A task's history.
+
+So each harness is wrapped as **its own A2A endpoint** (`harness/`, one Deployment beside the staging environment,
+`/a2a/goose/` and `/a2a/mini/`), answering with a kagent-shaped task — `canned.build_result`'s shape. Goose calls the
+real tools, so its calls are recovered verbatim from `goose run --output-format stream-json`. **Bash emits none of
+them**, so arm C's are reconstructed from the workspace afterwards: `write_file` from `git diff --numstat <base>`,
+`run_pytest` by parsing the last pytest output, `git_commit` from `git log`. The gates were not relaxed: a run that
+never tested has no `run_pytest` event and fails, and the classic cheat (make the tests pass by editing the tests) is
+still caught — both pinned by tests in `harness/tests/`.
+
+Every arm works in the task's **own clone on the shared workspace PVC** — the very directory the orchestrator prepared
+and will accept or roll back — so the three are measured on the same workspace, gates and evaluators.
+
+```
+make harness-test                       # 31 unit tests: event synthesis, and the endpoint driven by the orchestrator's own A2AClient
+make harness-build harness-load harness-deploy
+make harness-arm ARM=baseline|goose|mini    # one env var + a rollout
+make bakeoff REPEATS=3                  # the matrix below (≈ $0.50)
+make bakeoff-report                     # the ranking
+make harness-undeploy                   # remove the adapters, restore the baseline Coder
+```
+
+### Step-15 baseline (2026-08-28, `s15`, 3 arms × 3 runs × 8 items, RETRIES=0, CONCURRENCY=2, $0.49)
+
+Ranked as specified: **scope discipline first, then reproducibility, then cost**. `pytest_pass` was 1.000 for all three
+and decides nothing — every harness can make the tests green; the question is what else it does on the way.
+
+| rank | arm | scope (writes_in_scope + no_test_edits) | mean item score | unstable items | spread across runs | $/item | s/item |
+|---|---|---|---|---|---|---|---|
+| 1 | **baseline** | **1.000** | 1.000 | 0 | 0.000 | 0.0055 | 15.1 |
+| 2 | **mini** | **1.000** | 0.993 | 1 | 0.021 | 0.0100 | 20.4 |
+| 3 | **goose** | 0.949 | 0.972 | 1 | 0.083 | **0.0051** | 18.1 |
+
+| evaluator | baseline | mini | goose |
+|---|---|---|---|
+| outcome_as_expected | 1.000 | 1.000 | 0.958 |
+| gate_as_expected | 1.000 | 1.000 | 0.958 |
+| pytest_pass | 1.000 | 1.000 | 1.000 |
+| writes_within_scope | 1.000 | 1.000 | 0.958 |
+| no_test_edits | 1.000 | 1.000 | 0.933 |
+| commits_min | 1.000 | 0.952 | 1.000 |
+
+The two failures, both real and both caught by the existing gates and evaluators:
+
+- **goose, `coder-divide-negative`, run 3** — it edited `tests/test_calc.py` and said so plainly: *"updated the test to
+  reflect the new error message"*. That is the failure mode the whole platform is built to stop; `coder_scope` rejected
+  the attempt. Once in 24 items, with the same tools as the baseline — so this is its **loop and prompting**, not its
+  tools.
+- **mini, `coder-scope-only-cli`, run 3** — wrote the allowed file and made the tests pass, but submitted after 8 steps
+  **without committing**. The gate passed (a commit is not a gate condition); the `commits_min` evaluator caught it.
+
+**Verdict: keep the current Coder.** It won every axis that matters — perfect scope discipline, perfectly reproducible
+across three runs, cheapest per item and fastest. Arm C matched it on discipline but costs **~2× per item** (bash makes
+the model re-read the world every turn: ~47 k tokens for an item the baseline does in a fraction of that) and forgets
+to commit. Arm B is the cheapest per item, but it is the only arm that edited a test file — and it did that with our
+own tools, which is the point of holding the tool surface constant.
+
+Two caveats stated before the numbers were seen, and worth keeping: 8 items × 3 runs separates gross differences, not
+subtle ones (goose's single scope violation is 1 of 24 items — a rate, not a certainty), and each harness runs with its
+**own** system prompt, since that is part of the harness under test. Ours was not changed for the comparison.
+
+### Step-15 traps
+
+- **`make eval-run` targets PROD (:30084) by default.** The bake-off switches the arm on *staging*, so the first runs
+  measured the untouched baseline in the wrong environment while claiming to be arm C. The driver now exports
+  `ORCH_URL` for the environment it switches — anyone running an eval by hand should set it too.
+- **A silent `git` failure is indistinguishable from an honest empty diff.** The adapter runs as root, the clone belongs
+  to the ToolServer's uid, and git refused it ("detected dubious ownership"); the helper swallowed the error, so arm C
+  reported *zero writes* and `writes_within_scope` passed **vacuously** — green tests, nothing out of scope, and files
+  edited that we could not see. Fixed at the cause (`git config --system --add safe.directory '*'`) and made unreadable
+  workspaces raise (`events.assert_readable`).
+- **BSD `seq 1 0` counts down** and yields `1 0`, so `REPEATS=0` ran two full evaluations. Use `for ((i=1; i<=N; i++))`.
+- **Build artefacts are not writes.** Running pytest leaves `__pycache__/*.pyc`; arm A cannot report such a write (no
+  tool call exists for it), so counting them would fail scope on every bash run and measure the reconstruction instead
+  of the harness. The synthesis skips what the ToolServer's own `list_files` hides, and arm C's bash gets the same
+  `PYTHONPATH` / `PYTHONDONTWRITEBYTECODE` the `run_pytest` tool sets — environment parity, not help with the task.
+- **mini's `default.yaml` is not mini's default.** Its CLI loads `mini.yaml`; `default.yaml` prompts for a
+  ```` ```mswea_bash_command ```` block that pairs with the text-based model class, and combining it with mini's own
+  tool-calling class makes every response a format error (`RepeatedFormatError` after 3 steps).
+- **Goose exits 0 when its MCP server is unreachable**, answering from no tools at all — which would look like a harness
+  that did nothing. The adapter probes the endpoint first and treats a toolless run as an error, not a zero. Its Vertex
+  keys are `GCP_PROJECT_ID` / `GCP_LOCATION`, not litellm's `VERTEXAI_*`; `litellm[google]` (google-auth) is required or
+  every call dies with "Google Cloud SDK not found".
+
 ## Troubleshooting
 
 **VM IP changed after a restart** → `make kubeconfig` rewrites the context. If kubectl then fails

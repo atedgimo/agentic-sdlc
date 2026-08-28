@@ -1,0 +1,26 @@
+[project]
+name = "asdlc-harness-adapters"
+version = "0.1.0"
+description = "Step 15: alternative Coder harnesses (Goose, mini-SWE-agent) behind one A2A endpoint each"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "mini-swe-agent>=2.4,<3",
+    # litellm reaches Vertex through Google's ADC chain; without these it raises
+    # "Google Cloud SDK not found" and every arm-C call fails before it starts.
+    "google-auth>=2.30",
+    "google-cloud-aiplatform>=1.60",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27", "asdlc-orchestrator"]
+
+[tool.uv.sources]
+asdlc-orchestrator = { path = "../orchestrator", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"

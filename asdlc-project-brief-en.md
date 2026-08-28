@@ -201,7 +201,11 @@ links) are the acceptance tests for the new layout.
     and fix what they find; arrange all documentation (a top-level README that explains the project, its structure, how to
     run it, every component's README consistent); publish as an MIT-licensed project (LICENSE, headers where customary)
 15. Coder harness revisited — evaluate **mini-SWE-agent** as the Coder's harness (the brief's BYO option) against the
-    current custom read/write/run_pytest loop: same datasets, same gates; keep whichever scores better per cost
+    current custom read/write/run_pytest loop: same datasets, same gates; keep whichever scores better per cost — **done**:
+    a three-arm bake-off (ours · Goose over the same MCP tools · mini-swe-agent bash-only), 3 runs × 8 items each behind
+    one env var, no engine branching. Verdict: **keep the current Coder** — perfect scope discipline and reproducibility,
+    cheapest and fastest; mini matched its discipline at ~2× the cost and forgot to commit once; Goose was cheapest per
+    item but was the only arm to edit a test file, with our own tools. See infra/README.md, step 15.
 
 ## Open Questions for Later Discussion
 - Evaluation dataset structure: how many "simple" tasks are representative, and what exactly is the golden output for each

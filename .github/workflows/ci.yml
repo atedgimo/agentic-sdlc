@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [toolserver, orchestrator, experiments]
+        project: [toolserver, orchestrator, experiments, harness]   # harness = the step-15 bake-off adapters
     defaults:
       run:
         working-directory: ${{ matrix.project }}

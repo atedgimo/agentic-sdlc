@@ -500,6 +500,38 @@ promote: ## Roll PROD to TAG=sha-<7> (a tag staging already runs) and smoke it �
 	@$(MAKE) asdlc-deploy ENV=prod TAG=$(TAG)
 	@ORCH_NS=asdlc AGENTS_NS=asdlc $(SCRIPTS)/ci-smoke.sh
 
+##@ Harness bake-off (step 15): the same coder dataset through three Coder harnesses
+
+HARNESS_IMAGE ?= asdlc/harness:dev
+NS_ENV        ?= asdlc-staging
+
+harness-test: ## Unit tests of the adapters (event synthesis + the A2A endpoint, against the orchestrator's own client)
+	@cd harness && uv run pytest -q
+
+harness-build: ## Build the adapter image (Goose binary + mini-swe-agent + the A2A server), linux/arm64
+	@docker build --platform linux/arm64 -t $(HARNESS_IMAGE) harness
+
+harness-load: ## Load the adapter image into the k3s node
+	@IMAGE=$(HARNESS_IMAGE) $(SCRIPTS)/ci-import.sh
+
+harness-deploy: ## Apply the adapter Deployment + Service next to the staging environment (NOT part of charts/asdlc)
+	@$(KUBECTL) -n $(NS_ENV) apply -f harness/k8s/harness.yaml
+	@$(KUBECTL) -n $(NS_ENV) rollout status deploy/harness --timeout=180s
+	@$(KUBECTL) -n $(NS_ENV) exec deploy/harness -- python -c "import urllib.request,json; print(json.load(urllib.request.urlopen('http://127.0.0.1:8080/healthz')))"
+
+harness-arm: ## Point the staging Coder at ARM=baseline|goose|mini (one env var + a rollout; a helm upgrade resets it)
+	@ARMS="$(ARM)" REPEATS=0 $(SCRIPTS)/bakeoff.sh
+
+harness-undeploy: ## Remove the adapters and restore the baseline Coder
+	@$(KUBECTL) -n $(NS_ENV) delete -f harness/k8s/harness.yaml --ignore-not-found
+	@$(KUBECTL) -n $(NS_ENV) set env deploy/orchestrator CODER_A2A_URL- >/dev/null && $(KUBECTL) -n $(NS_ENV) rollout status deploy/orchestrator --timeout=180s
+
+bakeoff: ## Run the coder dataset REPEATS=3 times per arm (ARMS="baseline goose mini", CONCURRENCY=2, RETRIES=0) — ≈ $1
+	@ARMS="$(ARMS)" REPEATS="$(REPEATS)" CONCURRENCY="$(CONCURRENCY)" PREFIX="$(PREFIX)" $(SCRIPTS)/bakeoff.sh
+
+bakeoff-report: ## Rank the arms from the runs of PREFIX (default s15): scope discipline, variance, cost, seconds
+	@cd experiments && uv run python -m eval.bakeoff $${PREFIX:-s15}
+
 ##@ Lifecycle
 
 up: check-tools vm-create k3s-install kubeconfig kagent-cli kagent-install apply smoke-test ## Everything: VM → k3s+Cilium → kubeconfig → kagent → agent → smoke test
@@ -524,4 +556,5 @@ nuke: vm-destroy ## Destroy the VM and remove its kube context/cluster/user from
         hitl-apply hitl-smoke eval-install eval-datasets eval-run eval-demo eval-report eval-test eval-up \
         guard eval-diff eval-baseline eval-gate-on eval-gate-off eval-gate-status runner-install runner-status runner-remove \
         ci-build ci-import ci-push ci-deploy ci-smoke sample-repo-ci ci-up repo-create repo-secret workspace-health workspace-clones workspace-gc memory git-smoke git-up \
-        asdlc-lint asdlc-secrets asdlc-deploy asdlc-status asdlc-uninstall asdlc-migrate promote dev-roll
+        asdlc-lint asdlc-secrets asdlc-deploy asdlc-status asdlc-uninstall asdlc-migrate promote dev-roll \
+        harness-test harness-build harness-load harness-deploy harness-arm harness-undeploy bakeoff bakeoff-report
