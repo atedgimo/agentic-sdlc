@@ -97,3 +97,16 @@ def test_a_run_that_never_tests_produces_no_run_pytest_event(clone) -> None:
     events = history_to_events(synthesize(str(workdir), base, "tasks/x", out["transcript"], out["final_text"], out["usage"]))
     assert gates.last_pytest(events) is None
     assert not gates.coder_evidence(events, out["final_text"]).passed
+
+
+def test_bash_gets_the_same_pytest_environment_the_tool_arms_get(clone) -> None:
+    """Arm A's run_pytest tool sets PYTHONPATH=<project>; arm C's bash must too, or `import calc` fails for reasons
+    that have nothing to do with the harness under test."""
+    workdir, _ = clone
+    out = mini.run("Project directory: tasks/x\nAdd multiply.", str(workdir),
+                   model_factory=lambda: script("python -m pytest -q tests/test_calc.py",
+                                                "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"))
+    first = out["transcript"][0]["output"]
+    assert "ModuleNotFoundError" not in first and "No module named 'calc'" not in first
+    assert "1 failed" in first or "failed" in first          # test_multiply fails: the task is real, imports work
+    assert not (workdir / "__pycache__").exists()            # PYTHONDONTWRITEBYTECODE, as the tool sets too

@@ -76,7 +76,12 @@ def run(prompt: str, workdir: str, model_name: str | None = None, step_limit: in
     agent_cfg["step_limit"] = step_limit if step_limit is not None else DEFAULT_STEP_LIMIT
     agent_cfg["cost_limit"] = cost_limit if cost_limit is not None else DEFAULT_COST_LIMIT
 
-    env = RecordingEnvironment(LocalEnvironment(cwd=workdir, **(cfg.get("environment") or {})))
+    # Environment parity with the tool-based arms, NOT help with the task: the ToolServer's run_pytest always runs with
+    # PYTHONPATH=<project> and PYTHONDONTWRITEBYTECODE=1 (toolserver/src/tools/run_pytest.py), so arms A and B get both
+    # for free. Without them arm C would be measured on an import-path quirk of bare `pytest` rather than on its loop.
+    env_cfg = dict(cfg.get("environment") or {})
+    env_cfg["env"] = {**(env_cfg.get("env") or {}), "PYTHONPATH": workdir, "PYTHONDONTWRITEBYTECODE": "1"}
+    env = RecordingEnvironment(LocalEnvironment(cwd=workdir, **env_cfg))
     if model_factory is not None:
         model = model_factory()
     else:

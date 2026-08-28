@@ -1,0 +1,61 @@
+# Step 15 bake-off adapters (make harness-deploy). NOT part of charts/asdlc: this is an experiment component that
+# lives beside an environment, never inside it — the platform under measurement must stay exactly as it ships.
+#
+# It mounts the environment's workspace PVC so an alternative harness works in the very clone the orchestrator
+# prepared (and will accept, roll back or push), and the Vertex service-account key so Goose/mini can call the same
+# model kagent uses. It runs as root ONLY because the ToolServer writes the clone as its own non-root uid and this
+# pod must edit those files; it holds no cluster credentials and is deleted when the bake-off is over.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harness
+  labels: {app.kubernetes.io/name: harness, app.kubernetes.io/part-of: asdlc-step15}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}          # single writer on a ReadWriteOnce PVC
+  selector:
+    matchLabels: {app.kubernetes.io/name: harness}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: harness}
+    spec:
+      securityContext: {runAsUser: 0}
+      containers:
+        - name: harness
+          image: asdlc/harness:dev
+          imagePullPolicy: Never
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - {name: WORKSPACE, value: /workspace}
+            - {name: HARNESS_MODEL, value: "vertex_ai/gemini-2.5-flash"}
+            - {name: GOOGLE_APPLICATION_CREDENTIALS, value: /etc/asdlc/vertex/credentials.json}
+            - {name: VERTEXAI_PROJECT, value: "asdlc-260822-bf60"}
+            - {name: VERTEXAI_LOCATION, value: us-central1}
+            - {name: TOOLSERVER_MCP_URL, value: "http://toolserver:3000/mcp"}
+            - {name: MINI_STEP_LIMIT, value: "30"}
+            - {name: MINI_COST_LIMIT, value: "0.50"}
+            - {name: GOOSE_STEP_LIMIT, value: "30"}
+          volumeMounts:
+            - {name: workspace, mountPath: /workspace}
+            - {name: vertex, mountPath: /etc/asdlc/vertex, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - name: workspace
+          persistentVolumeClaim: {claimName: coder-workspace}
+        - name: vertex
+          secret: {secretName: kagent-google-creds}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: harness
+  labels: {app.kubernetes.io/name: harness}
+spec:
+  selector: {app.kubernetes.io/name: harness}
+  ports: [{name: http, port: 8080, targetPort: http}]
