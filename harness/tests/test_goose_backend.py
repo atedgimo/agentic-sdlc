@@ -67,11 +67,13 @@ def test_noise_lines_and_partial_streams_do_not_break_parsing() -> None:
     assert goose.parse_stream("")["tool_calls"] == []
 
 
-def test_config_allowlists_our_five_tools_and_silences_gooses_own(tmp_path) -> None:
+def test_config_allowlists_our_five_tools_and_silences_gooses_own(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("VERTEXAI_PROJECT", "asdlc-test-project")
     cfg = goose.config("http://toolserver:3000/mcp")
     ext = cfg["extensions"]["toolserver"]
     assert ext["type"] == "streamable_http" and ext["available_tools"] == goose.TOOLS
     assert cfg["GOOSE_MODE"] == "auto"                                   # the gate is the check, not a tool prompt
+    assert cfg["GCP_PROJECT_ID"] and cfg["GCP_LOCATION"]                 # goose's Vertex keys, not litellm's VERTEXAI_*
     assert all(cfg["extensions"][name]["enabled"] is False for name in goose.PLATFORM_EXTENSIONS)
     path = goose.write_config(str(tmp_path), "http://toolserver:3000/mcp")
     assert path.exists() and "streamable_http" in path.read_text()

@@ -47,6 +47,8 @@ def project_dir_of(prompt: str) -> str:
 
 def head_of(workdir: str) -> str:
     out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=workdir, capture_output=True, text=True, timeout=30)
+    if out.returncode != 0:
+        raise RuntimeError(f"git cannot read {workdir}: {(out.stderr or '').strip()[:200]}")
     return out.stdout.strip()
 
 

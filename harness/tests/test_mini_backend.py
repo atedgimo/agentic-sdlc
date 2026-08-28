@@ -110,3 +110,13 @@ def test_bash_gets_the_same_pytest_environment_the_tool_arms_get(clone) -> None:
     assert "ModuleNotFoundError" not in first and "No module named 'calc'" not in first
     assert "1 failed" in first or "failed" in first          # test_multiply fails: the task is real, imports work
     assert not (workdir / "__pycache__").exists()            # PYTHONDONTWRITEBYTECODE, as the tool sets too
+
+
+def test_we_run_mini_with_its_own_cli_default_config() -> None:
+    """The harness under test must be mini as mini ships it: mini.yaml is what its CLI loads, and its templates match
+    the tool-calling model class mini itself selects."""
+    cfg = mini.mini_config()
+    assert mini.MINI_CONFIG == "mini.yaml"
+    assert "mswea_bash_command" not in (cfg["agent"]["system_template"] or "")   # that is the text-format variant
+    assert "{{task}}" in cfg["agent"]["instance_template"]
+    assert "mode" not in cfg["agent"]

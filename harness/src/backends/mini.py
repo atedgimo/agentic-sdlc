@@ -58,11 +58,21 @@ def _usage_of(messages: list[dict[str, Any]]) -> dict[str, int]:
     return usage
 
 
+MINI_CONFIG = os.environ.get("MINI_CONFIG", "mini.yaml")
+
+
 def mini_config() -> dict[str, Any]:
-    """mini-swe-agent's own shipped default configuration (its harness, unmodified)."""
+    """mini-swe-agent's own shipped configuration, unmodified — `mini.yaml`, which is what its CLI loads
+    (minisweagent/run/mini.py: builtin_config_dir / "mini.yaml").
+
+    Not `default.yaml`: that one instructs the model to answer with a ```mswea_bash_command``` block, which pairs with
+    the text-based model class. mini's default model class is the tool-calling LitellmModel, so pairing it with those
+    templates makes every response a format error (observed: RepeatedFormatError after 3 steps)."""
     import minisweagent
 
-    return yaml.safe_load((Path(minisweagent.package_dir) / "config" / "default.yaml").read_text())
+    cfg = yaml.safe_load((Path(minisweagent.package_dir) / "config" / MINI_CONFIG).read_text())
+    (cfg.get("agent") or {}).pop("mode", None)      # an interactive-agent key; DefaultAgent does not take it
+    return cfg
 
 
 def run(prompt: str, workdir: str, model_name: str | None = None, step_limit: int | None = None,

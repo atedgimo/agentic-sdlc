@@ -19,6 +19,12 @@ CONCURRENCY="${CONCURRENCY:-2}"
 PREFIX="${PREFIX:-s15}"
 NS_ENV="${NS_ENV:-asdlc-staging}"
 KUBECTL="kubectl --context $KUBE_CONTEXT -n $NS_ENV"
+# `make eval-run` defaults to PROD (:30084). The arm is switched on the staging orchestrator, so the runs must go
+# there too — otherwise every arm silently measures the untouched baseline in the wrong environment.
+ORCH_PORT="${ORCH_PORT:-31084}"
+export ORCH_URL="${ORCH_URL:-http://$(vm_ip):$ORCH_PORT}"
+log "runs target $ORCH_URL (namespace $NS_ENV)"
+curl -s -m 20 "$ORCH_URL/healthz" | jq -e '.status == "ok"' >/dev/null || die "no orchestrator at $ORCH_URL"
 
 select_arm() {  # select_arm baseline|goose|mini — one env var, then wait for the new pod
   local arm="$1" url=""
@@ -41,12 +47,18 @@ select_arm() {  # select_arm baseline|goose|mini — one env var, then wait for 
 for arm in $ARMS; do
   log "=== arm: $arm"
   select_arm "$arm"
-  for i in $(seq 1 "$REPEATS"); do
+  for ((i = 1; i <= REPEATS; i++)); do   # NOT `seq 1 $REPEATS`: BSD seq counts DOWN when first > last, so
+                                        # REPEATS=0 ran two full evaluations before this was caught
     run="$PREFIX-$arm-$i"
     log "run $run ($i/$REPEATS)"
     ( cd "$REPO_ROOT" && make eval-run FAMILY=coder RUN="$run" CONCURRENCY="$CONCURRENCY" RETRIES=0 ) || warn "$run finished non-zero (thresholds are informational here; the report is the record)"
   done
 done
+
+if [ "$REPEATS" -eq 0 ]; then
+  ok "arm selected (REPEATS=0: nothing was run)"      # `make harness-arm ARM=…` — switch only, no restore
+  exit 0
+fi
 
 log "restoring the baseline Coder"
 select_arm baseline

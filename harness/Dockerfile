@@ -24,6 +24,10 @@ RUN set -eu; \
     chmod +x /usr/local/bin/goose*; \
     /usr/local/bin/goose --version
 
+# The task's clone on the shared PVC is owned by the ToolServer's uid, not ours; without this git refuses it with
+# "detected dubious ownership" — which would silently empty the synthesized writes AND break the harness's own commits.
+RUN git config --system --add safe.directory '*'
+
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
 COPY src/ ./src/

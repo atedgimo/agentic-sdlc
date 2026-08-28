@@ -41,9 +41,15 @@ TIMEOUT = int(os.environ.get("GOOSE_TIMEOUT_SECONDS", "900"))
 
 def config(mcp_url: str = MCP_URL) -> dict[str, Any]:
     """Goose's config.yaml: our MCP server with an exact tool allowlist, every bundled extension off."""
+    # Goose reads GCP_PROJECT_ID / GCP_LOCATION for Vertex — NOT litellm's VERTEXAI_* names (verified against 1.48:
+    # without them it exits 1 with "Configuration value not found: GCP_PROJECT_ID"). Both are fed from one setting.
+    project = os.environ.get("GCP_PROJECT_ID") or os.environ.get("VERTEXAI_PROJECT", "")
+    location = os.environ.get("GCP_LOCATION") or os.environ.get("VERTEXAI_LOCATION", "us-central1")
     return {
         "GOOSE_PROVIDER": PROVIDER,
         "GOOSE_MODEL": MODEL,
+        "GCP_PROJECT_ID": project,
+        "GCP_LOCATION": location,
         "GOOSE_MODE": "auto",                # no interactive tool approval — the orchestrator's gate is the check
         "extensions": {
             EXTENSION: {"type": "streamable_http", "name": EXTENSION, "uri": mcp_url,

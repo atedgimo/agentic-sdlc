@@ -71,15 +71,29 @@ def parse_pytest(output: str) -> dict[str, Any]:
             "output_tail": out[-MAX_OUTPUT_TAIL:], "project": None}
 
 
-def _git(args: list[str], cwd: str) -> str:
+class GitUnavailable(RuntimeError):
+    """git could not read the workspace — the run cannot be measured (it must never look like an empty diff)."""
+
+
+def _git(args: list[str], cwd: str, required: bool = False) -> str:
     proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=60)
-    return proc.stdout if proc.returncode == 0 else ""
+    if proc.returncode != 0:
+        if required:
+            raise GitUnavailable(f"git {' '.join(args[:2])} failed in {cwd}: {(proc.stderr or '').strip()[:300]}")
+        return ""
+    return proc.stdout
+
+
+def assert_readable(workdir: str) -> None:
+    """Fail loudly before synthesis. A silent git failure once produced empty writes and a vacuous gate pass:
+    the tests were green, nothing looked out of scope, and the harness had in fact edited files we could not see."""
+    _git(["rev-parse", "HEAD"], workdir, required=True)
 
 
 def changed_files(workdir: str, base: str) -> list[dict[str, Any]]:
     """Every path the attempt touched since `base`, committed or not: [{path, lines_added, lines_removed, created}]."""
     rows: list[dict[str, Any]] = []
-    for line in _git(["diff", "--numstat", base, "--"], workdir).splitlines():
+    for line in _git(["diff", "--numstat", base, "--"], workdir, required=True).splitlines():
         parts = line.split("\t")
         if len(parts) != 3:
             continue
@@ -128,6 +142,7 @@ def synthesize(workdir: str, base: str, project_dir: str, transcript: list[dict[
                  as the real ToolServer tools report them, so the gate's files_allowed check sees comparable paths
     transcript   [{"command": str, "output": str}] in order — the harness's own steps
     """
+    assert_readable(workdir)
     calls: list[tuple[str, dict[str, Any], Any]] = []
     prefix = (project_dir.rstrip("/") + "/") if project_dir else ""
     for row in changed_files(workdir, base):

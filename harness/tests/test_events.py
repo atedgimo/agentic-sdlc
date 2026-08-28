@@ -141,3 +141,14 @@ def test_tool_speaking_harness_uses_the_same_builder() -> None:
     events = history_to_events(task)
     assert summarize(events)["tools"] == ["git_commit", "run_pytest", "write_file"]
     assert gates.coder_evidence(events, "Done.").passed
+
+
+def test_an_unreadable_workspace_raises_instead_of_reporting_an_empty_run(tmp_path) -> None:
+    """The failure mode this guards against actually happened: git refused the clone ("dubious ownership"), the diff
+    came back empty, and the gate passed on a run whose writes were invisible."""
+    from events import GitUnavailable
+
+    (tmp_path / "not-a-repo").mkdir()
+    with pytest.raises(GitUnavailable):
+        synthesize(str(tmp_path / "not-a-repo"), "HEAD", "tasks/x",
+                   [{"command": "pytest -q", "output": PASS_OUT}], final_text="done")
